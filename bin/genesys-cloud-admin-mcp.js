@@ -26,12 +26,42 @@
  */
 
 import { AsyncLocalStorage } from "node:async_hooks";
+import crypto from "node:crypto";
+import fs from "node:fs";
+import http from "node:http";
+import path from "node:path";
 import { Server } from "@modelcontextprotocol/sdk/server/index.js";
 import { StdioServerTransport } from "@modelcontextprotocol/sdk/server/stdio.js";
+import { StreamableHTTPServerTransport } from "@modelcontextprotocol/sdk/server/streamableHttp.js";
 import {
   CallToolRequestSchema,
   ListToolsRequestSchema,
 } from "@modelcontextprotocol/sdk/types.js";
+
+// Load local .env file if present (never overrides explicitly exported environment variables)
+(function loadDotEnvIfPresent() {
+  const envPath = path.resolve(process.cwd(), ".env");
+  if (!fs.existsSync(envPath)) return;
+  try {
+    const lines = fs.readFileSync(envPath, "utf8").split(/\r?\n/);
+    for (const rawLine of lines) {
+      const line = rawLine.trim();
+      if (!line || line.startsWith("#")) continue;
+      const eq = line.indexOf("=");
+      if (eq <= 0) continue;
+      const key = line.slice(0, eq).trim();
+      let val = line.slice(eq + 1).trim();
+      if ((val.startsWith("\"") && val.endsWith("\"")) || (val.startsWith("'") && val.endsWith("'"))) {
+        val = val.slice(1, -1);
+      }
+      if (process.env[key] === undefined) {
+        process.env[key] = val;
+      }
+    }
+  } catch {}
+})();
+
+const SERVER_VERSION = "2.3.0";
 
 const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
@@ -284,9 +314,10 @@ async function resolveWebRtcDefaults(args) {
   return { siteId, phoneBaseId };
 }
 
-// Server Initialization
+// Server Factory (supports both stdio and stateless Streamable HTTP transports)
+function createMcpServer() {
 const server = new Server(
-  { name: "genesys-cloud-admin", version: "2.2.0" },
+  { name: "genesys-cloud-admin", version: SERVER_VERSION },
   { capabilities: { tools: {} } }
 );
 
@@ -1557,6 +1588,144 @@ server.setRequestHandler(CallToolRequestSchema, async (request) => {
   });
 });
 
-const transport = new StdioServerTransport();
-await server.connect(transport);
-console.error("[INIT] Genesys Cloud Admin MCP Server running.");
+return server;
+}
+
+function timingSafeBearerMatch(authHeader, expectedToken) {
+  if (!authHeader || typeof authHeader !== "string" || !authHeader.startsWith("Bearer ")) {
+    return false;
+  }
+  const provided = authHeader.slice(7).trim();
+  if (!provided) return false;
+  const h1 = crypto.createHash("sha256").update(provided).digest();
+  const h2 = crypto.createHash("sha256").update(expectedToken).digest();
+  return crypto.timingSafeEqual(h1, h2);
+}
+
+function readJsonBody(req, maxBytes = 1024 * 1024) {
+  return new Promise((resolve, reject) => {
+    const chunks = [];
+    let size = 0;
+    let settled = false;
+    req.on("data", (chunk) => {
+      if (settled) return;
+      size += chunk.length;
+      if (size > maxBytes) {
+        settled = true;
+        reject(new Error("PAYLOAD_TOO_LARGE"));
+        req.resume();
+        return;
+      }
+      chunks.push(chunk);
+    });
+    req.on("end", () => {
+      if (settled) return;
+      settled = true;
+      if (!chunks.length) return resolve(undefined);
+      try {
+        resolve(JSON.parse(Buffer.concat(chunks).toString("utf8")));
+      } catch {
+        reject(new Error("INVALID_JSON"));
+      }
+    });
+    req.on("error", (err) => {
+      if (settled) return;
+      settled = true;
+      reject(err);
+    });
+  });
+}
+
+async function startHttpServer() {
+  const authToken = (process.env.MCP_AUTH_TOKEN || "").trim();
+  if (!authToken || authToken.length < 16) {
+    console.error("[SECURITY] Refusing to start HTTP mode without MCP_AUTH_TOKEN (minimum 16 characters). Run 'npm run setup' or set MCP_AUTH_TOKEN.");
+    process.exit(1);
+  }
+
+  const host = process.env.MCP_HOST || "127.0.0.1";
+  const port = Number(process.env.MCP_PORT || 8788);
+  if (!Number.isInteger(port) || port < 0 || port > 65535) {
+    console.error(`[CONFIG] Invalid MCP_PORT: ${process.env.MCP_PORT}`);
+    process.exit(1);
+  }
+
+  const httpServer = http.createServer(async (req, res) => {
+    const reqPath = (req.url || "/").split("?")[0];
+
+    if (req.method === "GET" && reqPath === "/health") {
+      res.writeHead(200, { "Content-Type": "application/json" });
+      res.end(JSON.stringify({ status: "ok", server: "genesys-cloud-admin", version: SERVER_VERSION }));
+      return;
+    }
+
+    if (reqPath !== "/mcp") {
+      res.writeHead(404, { "Content-Type": "application/json" });
+      res.end(JSON.stringify({ error: "Not found. Use /mcp for MCP requests or /health for status." }));
+      return;
+    }
+
+    if (!timingSafeBearerMatch(req.headers.authorization, authToken)) {
+      res.writeHead(401, {
+        "Content-Type": "application/json",
+        "WWW-Authenticate": 'Bearer realm="genesys-cloud-admin-mcp"',
+      });
+      res.end(JSON.stringify({ error: "Unauthorized. Provide Authorization: Bearer <MCP_AUTH_TOKEN>." }));
+      return;
+    }
+
+    let parsedBody;
+    if (req.method === "POST") {
+      try {
+        parsedBody = await readJsonBody(req);
+      } catch (err) {
+        const status = err.message === "PAYLOAD_TOO_LARGE" ? 413 : 400;
+        res.writeHead(status, { "Content-Type": "application/json" });
+        res.end(JSON.stringify({ error: err.message === "PAYLOAD_TOO_LARGE" ? "Request body too large" : "Invalid JSON body" }));
+        return;
+      }
+    }
+
+    const mcpServer = createMcpServer();
+    const transport = new StreamableHTTPServerTransport({ sessionIdGenerator: undefined });
+    res.on("close", () => {
+      transport.close().catch(() => {});
+      mcpServer.close().catch(() => {});
+    });
+
+    try {
+      await mcpServer.connect(transport);
+      await transport.handleRequest(req, res, parsedBody);
+    } catch (err) {
+      if (!res.headersSent) {
+        res.writeHead(500, { "Content-Type": "application/json" });
+        res.end(JSON.stringify({ error: `MCP HTTP Error: ${err.message}` }));
+      }
+    }
+  });
+
+  await new Promise((resolve, reject) => {
+    httpServer.once("error", reject);
+    httpServer.listen(port, host, resolve);
+  });
+
+  const addr = httpServer.address();
+  const actualPort = typeof addr === "object" && addr ? addr.port : port;
+  console.error(`[INIT] Genesys Cloud Admin MCP Server (Streamable HTTP v${SERVER_VERSION}) listening on http://${host}:${actualPort}/mcp`);
+
+  const shutdown = () => {
+    httpServer.close(() => process.exit(0));
+  };
+  process.once("SIGINT", shutdown);
+  process.once("SIGTERM", shutdown);
+}
+
+const useHttp = process.argv.includes("--http") || process.env.MCP_TRANSPORT === "http";
+if (useHttp) {
+  await startHttpServer();
+} else {
+  const server = createMcpServer();
+  const transport = new StdioServerTransport();
+  await server.connect(transport);
+  console.error(`[INIT] Genesys Cloud Admin MCP Server (stdio v${SERVER_VERSION}) running.`);
+}

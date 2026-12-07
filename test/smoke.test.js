@@ -5,7 +5,7 @@ import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
-import { buildServerEntry, getAppTargets, mergeMcpConfigFile } from "../scripts/setup.js";
+import { buildServerEntry, getAppTargets, mergeCodexTomlFile, mergeMcpConfigFile, writeHttpEnvFile } from "../scripts/setup.js";
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const BIN_PATH = path.resolve(__dirname, "../bin/genesys-cloud-admin-mcp.js");
@@ -80,7 +80,7 @@ test("MCP handshake, tool catalog, dry-run previews, guardrail interlock, and UU
 
   const init = responses.get(1).result;
   assert.equal(init.serverInfo.name, "genesys-cloud-admin");
-  assert.equal(init.serverInfo.version, "2.2.0");
+  assert.equal(init.serverInfo.version, "2.3.0");
 
   const tools = responses.get(2).result.tools;
   const toolNames = tools.map((t) => t.name);
@@ -170,12 +170,125 @@ test("setup wizard CLI print-only mode completes interactively", async () => {
       if (code !== 0) reject(new Error(`setup exited ${code}: ${stderr}`));
       else resolve(stdout);
     });
-    // Region 1 (UK), Client ID, Secret, Mode 1 (Read-Only), App 6 (Print-only)
-    proc.stdin.write("1\ndemo-client-id\ndemo-secret\n1\n6\n");
+    // Region 1 (UK), Client ID, Secret, Mode 1 (Read-Only), App 8 (Print-only)
+    proc.stdin.write("1\ndemo-client-id\ndemo-secret\n1\n8\n");
     proc.stdin.end();
   });
 
   assert.match(output, /"genesysCloudAdmin"/);
   assert.match(output, /"GENESYSCLOUD_REGION": "euw2\.pure\.cloud"/);
   assert.match(output, /"GENESYSCLOUD_ALLOW_MUTATIONS": "false"/);
+});
+
+test("setup wizard safely merges Codex/ChatGPT TOML config and writes secure HTTP .env", () => {
+  const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), "genesys-mcp-chatgpt-"));
+  try {
+    const tomlPath = path.join(tmpDir, "config.toml");
+    fs.writeFileSync(tomlPath, '[mcp_servers.other_tool]\ncommand = "echo"\n');
+    const entry = buildServerEntry({
+      region: "euw2.pure.cloud",
+      clientId: "cid",
+      clientSecret: "sec",
+      allowMutations: false,
+    });
+    const { backupPath } = mergeCodexTomlFile(tomlPath, "genesys_cloud_admin", entry);
+    assert.ok(backupPath && fs.existsSync(backupPath));
+    const tomlText = fs.readFileSync(tomlPath, "utf8");
+    assert.match(tomlText, /\[mcp_servers\.other_tool\]/);
+    assert.match(tomlText, /\[mcp_servers\.genesys_cloud_admin\]/);
+    assert.match(tomlText, /GENESYSCLOUD_ALLOW_MUTATIONS = "false"/);
+    assert.equal(fs.statSync(tomlPath).mode & 0o777, 0o600);
+
+    const envPath = path.join(tmpDir, ".env");
+    writeHttpEnvFile(envPath, {
+      region: "euw2.pure.cloud",
+      clientId: "cid",
+      clientSecret: "sec",
+      allowMutations: false,
+      authToken: "a".repeat(32),
+    });
+    assert.equal(fs.statSync(envPath).mode & 0o777, 0o600);
+    assert.match(fs.readFileSync(envPath, "utf8"), /MCP_AUTH_TOKEN=/);
+  } finally {
+    fs.rmSync(tmpDir, { recursive: true, force: true });
+  }
+});
+
+test("Streamable HTTP mode fails closed without token, blocks unauthorized requests, and serves MCP over Bearer auth", async () => {
+  // 1. Fail-closed check without MCP_AUTH_TOKEN
+  const noTokenCode = await new Promise((resolve) => {
+    const proc = spawn(process.execPath, [BIN_PATH, "--http"], {
+      env: { ...process.env, MCP_AUTH_TOKEN: "" },
+      stdio: ["ignore", "pipe", "pipe"],
+    });
+    proc.on("close", resolve);
+  });
+  assert.notEqual(noTokenCode, 0, "HTTP mode must refuse to start without MCP_AUTH_TOKEN");
+
+  // 2. Start on ephemeral port (MCP_PORT=0) with valid token
+  const token = "test-secret-token-for-http-mode-12345";
+  const proc = spawn(process.execPath, [BIN_PATH, "--http"], {
+    env: {
+      ...process.env,
+      GENESYSCLOUD_OAUTHCLIENT_ID: "dummy",
+      GENESYSCLOUD_OAUTHCLIENT_SECRET: "dummy",
+      GENESYSCLOUD_ALLOW_MUTATIONS: "false",
+      MCP_AUTH_TOKEN: token,
+      MCP_HOST: "127.0.0.1",
+      MCP_PORT: "0",
+    },
+    stdio: ["ignore", "pipe", "pipe"],
+  });
+
+  try {
+    const baseUrl = await new Promise((resolve, reject) => {
+      let stderr = "";
+      const timer = setTimeout(() => reject(new Error(`HTTP server startup timed out: ${stderr}`)), 8000);
+      proc.stderr.on("data", (d) => {
+        stderr += d.toString();
+        const m = stderr.match(/http:\/\/127\.0\.0\.1:(\d+)\/mcp/);
+        if (m) {
+          clearTimeout(timer);
+          resolve(`http://127.0.0.1:${m[1]}`);
+        }
+      });
+      proc.on("exit", (code) => {
+        clearTimeout(timer);
+        reject(new Error(`HTTP server exited early (${code}): ${stderr}`));
+      });
+    });
+
+    // Health check
+    const health = await fetch(`${baseUrl}/health`);
+    assert.equal(health.status, 200);
+    const healthJson = await health.json();
+    assert.equal(healthJson.status, "ok");
+    assert.equal(healthJson.version, "2.3.0");
+
+    // Unauthorized rejection
+    const unauth = await fetch(`${baseUrl}/mcp`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json", Accept: "application/json, text/event-stream" },
+      body: JSON.stringify({ jsonrpc: "2.0", id: 1, method: "tools/list", params: {} }),
+    });
+    assert.equal(unauth.status, 401);
+
+    // Authorized tools/list via Streamable HTTP
+    const okRes = await fetch(`${baseUrl}/mcp`, {
+      method: "POST",
+      headers: {
+        Authorization: `Bearer ${token}`,
+        "Content-Type": "application/json",
+        Accept: "application/json, text/event-stream",
+      },
+      body: JSON.stringify({ jsonrpc: "2.0", id: 2, method: "tools/list", params: {} }),
+    });
+    assert.equal(okRes.status, 200);
+    const bodyText = await okRes.text();
+    assert.match(bodyText, /query_historical_analytics/);
+    assert.match(bodyText, /manage_emergency_groups/);
+    assert.match(bodyText, /manage_divisions/);
+  } finally {
+    proc.kill("SIGTERM");
+  }
 });

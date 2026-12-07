@@ -1,6 +1,6 @@
 # Genesys Cloud Admin MCP Server
 
-Connect **Claude Desktop, Cursor, VS Code, Claude Code, or Google Antigravity** to your **Genesys Cloud** contact centre in about 3 minutes — with built-in read-only safety and preview mode.
+Connect **ChatGPT (Desktop, Codex & Web), Claude (Desktop, Code & Web), Cursor, VS Code, or Google Antigravity** to your **Genesys Cloud** contact centre in about 3 minutes — with built-in read-only safety and preview mode.
 
 > Want a plain-English summary to share with non-technical managers or colleagues? See [OVERVIEW.md](./OVERVIEW.md).
 
@@ -43,7 +43,9 @@ The guided setup will:
 - Ask for your Genesys region, Client ID, and Client Secret,
 - **Test your Genesys login live** so you know it works immediately,
 - Default to **Read-Only & Preview Mode** so nothing changes by accident,
-- Automatically back up and update your chosen AI app (**Claude Desktop, Cursor, VS Code, or Antigravity**) — no manual JSON editing required.
+- Automatically back up and update your chosen AI app (**Claude Desktop, ChatGPT Desktop/Codex, ChatGPT Web HTTP mode, Cursor, VS Code, or Antigravity**) — no manual config editing required.
+
+> **Using ChatGPT Web or Claude Web?** Pick option **3 (ChatGPT Web / Claude Web)** during `npm run setup`, then run `npm run start:http` behind an HTTPS URL (such as Cloudflare Tunnel or a company reverse proxy) and paste the generated URL + Bearer token into ChatGPT's Connectors settings.
 
 ---
 

@@ -8,6 +8,7 @@
  *   with automatic backup and owner-only file permissions (0600)
  */
 
+import crypto from "node:crypto";
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
@@ -37,12 +38,82 @@ export function getAppTargets(platform = process.platform, home = os.homedir(), 
 
   return [
     { key: "1", id: "claude-desktop", label: "Claude Desktop", configPath: claudePath, rootKey: "mcpServers" },
-    { key: "2", id: "cursor", label: "Cursor", configPath: path.join(home, ".cursor", "mcp.json"), rootKey: "mcpServers" },
-    { key: "3", id: "vscode", label: "VS Code (GitHub Copilot — current folder)", configPath: path.join(cwd, ".vscode", "mcp.json"), rootKey: "servers" },
-    { key: "4", id: "antigravity", label: "Google Antigravity", configPath: path.join(home, ".gemini", "config", "mcp_config.json"), rootKey: "mcpServers" },
-    { key: "5", id: "claude-code", label: "Claude Code CLI (prints one copy-paste command)", configPath: null, rootKey: null },
-    { key: "6", id: "print-only", label: "Just show me the config (don't edit any files)", configPath: null, rootKey: "mcpServers" },
+    { key: "2", id: "chatgpt-codex", label: "ChatGPT Desktop / Codex CLI (~/.codex/config.toml)", configPath: path.join(home, ".codex", "config.toml"), rootKey: "toml" },
+    { key: "3", id: "chatgpt-web", label: "ChatGPT Web / Claude Web (Streamable HTTP mode — writes .env)", configPath: path.join(cwd, ".env"), rootKey: "env" },
+    { key: "4", id: "cursor", label: "Cursor", configPath: path.join(home, ".cursor", "mcp.json"), rootKey: "mcpServers" },
+    { key: "5", id: "vscode", label: "VS Code (GitHub Copilot — current folder)", configPath: path.join(cwd, ".vscode", "mcp.json"), rootKey: "servers" },
+    { key: "6", id: "antigravity", label: "Google Antigravity", configPath: path.join(home, ".gemini", "config", "mcp_config.json"), rootKey: "mcpServers" },
+    { key: "7", id: "claude-code", label: "Claude Code CLI (prints one copy-paste command)", configPath: null, rootKey: null },
+    { key: "8", id: "print-only", label: "Just show me the config (don't edit any files)", configPath: null, rootKey: "mcpServers" },
   ];
+}
+
+function tomlEscape(str) {
+  return `"${String(str).replace(/\\/g, "\\\\").replace(/"/g, '\\"')}"`;
+}
+
+export function mergeCodexTomlFile(configPath, serverName, entry) {
+  let existing = "";
+  let backupPath = null;
+
+  if (fs.existsSync(configPath)) {
+    existing = fs.readFileSync(configPath, "utf8");
+    const stamp = new Date().toISOString().replace(/[:.]/g, "-");
+    backupPath = `${configPath}.bak.${stamp}`;
+    fs.copyFileSync(configPath, backupPath);
+    try { fs.chmodSync(backupPath, 0o600); } catch {}
+  } else {
+    fs.mkdirSync(path.dirname(configPath), { recursive: true });
+  }
+
+  // Strip any previous block for this serverName cleanly without touching other sections
+  const escapedName = String(serverName).replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+  const blockRe = new RegExp(`(^|\\n)\\[mcp_servers\\.${escapedName}(?:\\.env)?\\][\\s\\S]*?(?=\\n\\[|$)`, "g");
+  const cleaned = existing.replace(blockRe, "").trimEnd();
+
+  const envLines = Object.entries(entry.env)
+    .map(([k, v]) => `${k} = ${tomlEscape(v)}`)
+    .join("\n");
+
+  const section = [
+    `[mcp_servers.${serverName}]`,
+    `command = ${tomlEscape(entry.command)}`,
+    `args = [${entry.args.map(tomlEscape).join(", ")}]`,
+    ``,
+    `[mcp_servers.${serverName}.env]`,
+    envLines,
+  ].join("\n");
+
+  const finalContent = cleaned ? `${cleaned}\n\n${section}\n` : `${section}\n`;
+  fs.writeFileSync(configPath, finalContent, { encoding: "utf8", mode: 0o600 });
+  try { fs.chmodSync(configPath, 0o600); } catch {}
+  return { configPath, backupPath };
+}
+
+export function writeHttpEnvFile(envPath, { region, clientId, clientSecret, allowMutations, authToken, port = 8788 }) {
+  let backupPath = null;
+  if (fs.existsSync(envPath)) {
+    const stamp = new Date().toISOString().replace(/[:.]/g, "-");
+    backupPath = `${envPath}.bak.${stamp}`;
+    fs.copyFileSync(envPath, backupPath);
+    try { fs.chmodSync(backupPath, 0o600); } catch {}
+  } else {
+    fs.mkdirSync(path.dirname(envPath), { recursive: true });
+  }
+
+  const quote = (v) => `"${String(v).replace(/\\/g, "\\\\").replace(/"/g, '\\"')}"`;
+  const lines = [
+    `GENESYSCLOUD_REGION=${quote(region)}`,
+    `GENESYSCLOUD_OAUTHCLIENT_ID=${quote(clientId)}`,
+    `GENESYSCLOUD_OAUTHCLIENT_SECRET=${quote(clientSecret)}`,
+    `GENESYSCLOUD_ALLOW_MUTATIONS=${allowMutations ? "true" : "false"}`,
+    `MCP_AUTH_TOKEN=${quote(authToken)}`,
+    `MCP_HOST="127.0.0.1"`,
+    `MCP_PORT=${port}`,
+  ];
+  fs.writeFileSync(envPath, lines.join("\n") + "\n", { encoding: "utf8", mode: 0o600 });
+  try { fs.chmodSync(envPath, 0o600); } catch {}
+  return { envPath, backupPath };
 }
 
 export function buildServerEntry({ region, clientId, clientSecret, allowMutations = false, binPath = BIN_PATH }) {
@@ -227,6 +298,41 @@ async function runWizard() {
     const target = targets.find((t) => t.key === appChoice) || targets[0];
 
     const entry = buildServerEntry({ region, clientId, clientSecret, allowMutations });
+
+    if (target.id === "chatgpt-codex") {
+      const { configPath, backupPath } = mergeCodexTomlFile(target.configPath, "genesys_cloud_admin", entry);
+      console.log(`\nSaved Codex / ChatGPT Desktop configuration to: ${configPath}`);
+      if (backupPath) {
+        console.log(`Backed up previous config to: ${backupPath}`);
+      }
+      console.log("\nAll done! Next steps:");
+      console.log("  1. Restart ChatGPT Desktop or start a new Codex session.");
+      console.log('  2. Ask: "List my Genesys Cloud divisions and live queue status."');
+      return;
+    }
+
+    if (target.id === "chatgpt-web") {
+      const authToken = crypto.randomBytes(24).toString("hex");
+      const { envPath, backupPath } = writeHttpEnvFile(target.configPath, {
+        region,
+        clientId,
+        clientSecret,
+        allowMutations,
+        authToken,
+      });
+      console.log(`\nSaved secure HTTP settings (0600) to: ${envPath}`);
+      if (backupPath) {
+        console.log(`Backed up previous .env to: ${backupPath}`);
+      }
+      console.log("\nStart the web connector locally with:");
+      console.log("  npm run start:http");
+      console.log("\nLocal endpoint: http://127.0.0.1:8788/mcp");
+      console.log(`Bearer token (keep private): ${authToken}`);
+      console.log("\nTo connect ChatGPT Web or Claude Web:");
+      console.log("  1. Expose http://127.0.0.1:8788 over HTTPS (e.g. Cloudflare Tunnel, Railway, or your company reverse proxy).");
+      console.log("  2. In ChatGPT -> Settings -> Connectors -> Advanced -> Developer mode, add https://<your-https-url>/mcp with that Bearer token.");
+      return;
+    }
 
     if (target.id === "claude-code") {
       console.log("\nCopy and run this command in your terminal:\n");
