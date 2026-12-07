@@ -8,17 +8,19 @@ Runs on macOS, Windows, and Linux with Node.js 18+ across **Claude Desktop**, **
 
 ---
 
-## Capabilities (10 Consolidated Tools)
+## Capabilities (13 Consolidated Tools)
 
 - **Users & Identity (`manage_users`)**: Search, inspect, create, update, invite, manage queues, skills (0–5), division-scoped role assignments & removals (`set_roles` / `remove_roles`), WebRTC phone provisioning (with automatic European/Baltic accent normalisation), and explicit default station binding.
+- **Divisions (`manage_divisions`)**: List and inspect organisation divisions (with object counts) so the AI can scope users, roles, queues, and schedules accurately in any org.
 - **Queues (`manage_queues`)**: Inspect queues, manage agent memberships, and update wrap-up codes.
-- **Schedules (`manage_schedules`, `manage_schedule_groups`)**: Inspect, create, and update operating, closed, and holiday schedules and schedule groups.
-- **Flows (`manage_flows`)**: Read-only flow inspection and cross-resource dependency tracking (check which flows use a schedule, queue, prompt, or data table before making changes).
+- **Schedules & Emergency Groups (`manage_schedules`, `manage_schedule_groups`, `manage_emergency_groups`)**: Inspect, create, and update operating/holiday schedules, and safely toggle Architect Emergency Groups (preserving existing call flow links and version, with `dryRun` before/after previews).
+- **Flows (`manage_flows`)**: Read-only flow inspection, published configuration fetch, and cross-resource dependency tracking (check which flows use a schedule, queue, prompt, or data table before making changes).
 - **Telephony (`manage_telephony`)**: Audit DIDs, inbound call routes, and phones.
-- **Data Tables & Prompts (`manage_datatables_and_prompts`)**: Inspect prompts and read/update dynamic IVR data table rows.
+- **Data Tables & Prompts (`manage_datatables_and_prompts`)**: Inspect prompts and schemas, and read/update dynamic IVR data table rows.
 - **Skills & Groups (`manage_skills_and_groups`)**: Inspect routing skills, ACD languages, wrap-up codes, and groups.
 - **Change-Audit Logs (`query_audit_logs`)**: Read-only service mappings, realtime 14-day audit queries, and historical async audit queries.
 - **Live Operations (`query_live_operations`)**: Real-time queue observations (waiting, interacting, on-queue agents), live agent presence & routing status, and presence definitions.
+- **Historical Analytics (`query_historical_analytics`)**: Read-only historical queue performance metrics (offered, answered, abandoned, SLA, handle/wait/ACW times) and conversation detail search — making this repo a complete single-install solution.
 
 ### Built-In Safety Guardrails
 
@@ -78,9 +80,9 @@ Add to your MCP configuration file:
 }
 ```
 
-#### Recommended Pairing: Read-Only Analytics & Voice Quality
+#### Optional Pairing: Deep Voice Quality, Transcripts & Sentiment
 
-For full call transcripts, sentiment, topics, voice audio quality (MOS/jitter), and OAuth endpoint usage alongside this admin server, pair it with the open-source community analytics MCP (`@makingchatbots/genesys-cloud-mcp-server`):
+This package already includes live queue metrics, historical SLA/abandon/handle-time reporting, and conversation search out of the box. If you also want Speech & Text Analytics transcripts, customer sentiment, detected topics, MOS audio quality, and OAuth endpoint usage, you can optionally pair it with `@makingchatbots/genesys-cloud-mcp-server`:
 
 ```json
     "genesysCloudAnalytics": {

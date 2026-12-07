@@ -70,17 +70,23 @@ test("MCP handshake, tool catalog, dry-run previews, guardrail interlock, and UU
     { jsonrpc: "2.0", id: 5, method: "tools/call", params: { name: "query_audit_logs", arguments: { action: "get_results", transactionId: "../invalid" } } },
     { jsonrpc: "2.0", id: 6, method: "tools/call", params: { name: "manage_users", arguments: { action: "get", userId: "../../authorization/roles" } } },
     { jsonrpc: "2.0", id: 7, method: "tools/call", params: { name: "manage_datatables_and_prompts", arguments: { action: "list_datatable_rows", datatableId: "../etc" } } },
+    { jsonrpc: "2.0", id: 8, method: "tools/call", params: { name: "manage_divisions", arguments: { action: "get", divisionId: "../bad" } } },
+    { jsonrpc: "2.0", id: 9, method: "tools/call", params: { name: "manage_emergency_groups", arguments: { action: "get", emergencyGroupId: "../bad" } } },
+    { jsonrpc: "2.0", id: 10, method: "tools/call", params: { name: "query_historical_analytics", arguments: { action: "conversation_details", userId: "../bad" } } },
   ]);
 
   const init = responses.get(1).result;
   assert.equal(init.serverInfo.name, "genesys-cloud-admin");
-  assert.equal(init.serverInfo.version, "2.1.0");
+  assert.equal(init.serverInfo.version, "2.2.0");
 
   const tools = responses.get(2).result.tools;
   const toolNames = tools.map((t) => t.name);
-  assert.equal(toolNames.length, 10);
+  assert.equal(toolNames.length, 13);
   assert.ok(toolNames.includes("query_audit_logs"));
   assert.ok(toolNames.includes("query_live_operations"));
+  assert.ok(toolNames.includes("manage_divisions"));
+  assert.ok(toolNames.includes("manage_emergency_groups"));
+  assert.ok(toolNames.includes("query_historical_analytics"));
 
   // Every declared action enum in every tool schema must have a matching case handler
   const src = fs.readFileSync(BIN_PATH, "utf8");
@@ -110,4 +116,8 @@ test("MCP handshake, tool catalog, dry-run previews, guardrail interlock, and UU
   const badTable = responses.get(7).result;
   assert.equal(badTable.isError, true);
   assert.match(badTable.content[0].text, /Invalid datatableId/);
+
+  assert.match(responses.get(8).result.content[0].text, /Invalid divisionId/);
+  assert.match(responses.get(9).result.content[0].text, /Invalid emergencyGroupId/);
+  assert.match(responses.get(10).result.content[0].text, /Invalid userId/);
 });

@@ -71,6 +71,8 @@ const READ_ONLY_POST_ENDPOINTS = new Set([
   "/audits/query/realtime",
   "/analytics/queues/observations/query",
   "/analytics/users/observations/query",
+  "/analytics/conversations/aggregates/query",
+  "/analytics/conversations/details/query",
 ]);
 
 const requestContext = new AsyncLocalStorage();
@@ -284,7 +286,7 @@ async function resolveWebRtcDefaults(args) {
 
 // Server Initialization
 const server = new Server(
-  { name: "genesys-cloud-admin", version: "2.1.0" },
+  { name: "genesys-cloud-admin", version: "2.2.0" },
   { capabilities: { tools: {} } }
 );
 
@@ -592,6 +594,88 @@ server.setRequestHandler(ListToolsRequestSchema, async () => {
             userId: { type: "string", description: "Single User GUID for user_status." },
             mediaType: { type: "string", enum: ["voice", "chat", "email", "callback", "message"], description: "Optional mediaType filter for queue_observations." },
             pageSize: { type: "integer", default: 25 }
+          },
+          required: ["action"]
+        }
+      },
+
+      // ======================================================================
+      // 10. ORGANIZATION DIVISIONS (ROLE & RESOURCE SCOPING)
+      // ======================================================================
+      {
+        name: "manage_divisions",
+        description: "List and inspect Genesys Cloud divisions (with object counts) for accurate role, user, queue, and schedule division scoping.",
+        inputSchema: {
+          type: "object",
+          properties: {
+            action: {
+              type: "string",
+              enum: ["list", "get"],
+              description: "Division lookup action."
+            },
+            divisionId: { type: "string", description: "Division GUID (required for get)." },
+            name: { type: "string", description: "Optional division name filter." },
+            pageSize: { type: "integer", default: 100 },
+            pageNumber: { type: "integer", default: 1 }
+          },
+          required: ["action"]
+        }
+      },
+
+      // ======================================================================
+      // 11. ARCHITECT EMERGENCY GROUPS (OUTAGE & INCIDENT TOGGLES)
+      // ======================================================================
+      {
+        name: "manage_emergency_groups",
+        description: "Inspect or safely toggle Architect Emergency Groups (preserving existing call flow links and version; supports dryRun previews).",
+        inputSchema: {
+          type: "object",
+          properties: {
+            action: {
+              type: "string",
+              enum: ["list", "get", "update"],
+              description: "Emergency group action."
+            },
+            emergencyGroupId: { type: "string", description: "Emergency Group GUID (required for get/update)." },
+            name: { type: "string", description: "Optional name filter (for list) or updated name (for update)." },
+            description: { type: "string", description: "Optional updated description (for update)." },
+            enabled: { type: "boolean", description: "Enable (true) or disable (false) emergency mode (for update)." },
+            emergencyCallFlows: {
+              type: "array",
+              items: { type: "object" },
+              description: "Optional replacement emergencyCallFlows array (existing flows preserved if omitted)."
+            },
+            dryRun: { type: "boolean", default: false, description: "Preview the before/after emergency toggle payload without modifying Genesys Cloud." },
+            pageSize: { type: "integer", default: 100 },
+            pageNumber: { type: "integer", default: 1 }
+          },
+          required: ["action"]
+        }
+      },
+
+      // ======================================================================
+      // 12. HISTORICAL QUEUE & CONVERSATION ANALYTICS (SLA, ABANDONS, HANDLE TIME)
+      // ======================================================================
+      {
+        name: "query_historical_analytics",
+        description: "Read-only historical queue performance metrics (offered, answered, abandoned, SLA, handle/wait/ACW times) and conversation detail search.",
+        inputSchema: {
+          type: "object",
+          properties: {
+            action: {
+              type: "string",
+              enum: ["queue_aggregates", "conversation_details"],
+              description: "Historical analytics query action."
+            },
+            interval: { type: "string", description: "ISO-8601 interval 'start/end' (defaults to last 24 hours)." },
+            granularity: { type: "string", description: "Optional ISO-8601 bucket granularity for queue_aggregates (e.g., 'PT1H', 'P1D')." },
+            queueIds: { type: "array", items: { type: "string" }, description: "Optional Queue GUIDs filter." },
+            queueName: { type: "string", description: "Optional queue name filter (auto-resolves queueIds if queueIds omitted)." },
+            userId: { type: "string", description: "Optional Agent User GUID filter (for conversation_details)." },
+            mediaType: { type: "string", enum: ["voice", "chat", "email", "callback", "message"], description: "Optional media type filter." },
+            direction: { type: "string", enum: ["inbound", "outbound"], description: "Optional call/conversation direction filter." },
+            pageSize: { type: "integer", default: 25 },
+            pageNumber: { type: "integer", default: 1 }
           },
           required: ["action"]
         }
@@ -1271,6 +1355,193 @@ server.setRequestHandler(CallToolRequestSchema, async (request) => {
           }
           default:
             throw new Error(`Unsupported live operations action: ${action}`);
+        }
+      }
+
+      // ----------------------------------------------------------------------
+      // 10. MANAGE DIVISIONS (READ-ONLY LOOKUPS)
+      // ----------------------------------------------------------------------
+      case "manage_divisions": {
+        const { action, pageSize = 100, pageNumber = 1 } = args;
+        switch (action) {
+          case "list": {
+            const q = { pageSize, pageNumber, objectCount: true };
+            if (args.name) q.name = args.name;
+            const res = await genesysApi("GET", "/authorization/divisions", q);
+            return { content: [{ type: "text", text: JSON.stringify(res, null, 2) }] };
+          }
+          case "get": {
+            const safeDivId = assertUuid(args.divisionId, "divisionId");
+            const res = await genesysApi("GET", `/authorization/divisions/${safeDivId}`, { objectCount: true });
+            return { content: [{ type: "text", text: JSON.stringify(res, null, 2) }] };
+          }
+          default:
+            throw new Error(`Unsupported division action: ${action}`);
+        }
+      }
+
+      // ----------------------------------------------------------------------
+      // 11. MANAGE EMERGENCY GROUPS (SAFE TOGGLE WITH DRY-RUN)
+      // ----------------------------------------------------------------------
+      case "manage_emergency_groups": {
+        const { action, pageSize = 100, pageNumber = 1 } = args;
+        switch (action) {
+          case "list": {
+            const q = { pageSize, pageNumber };
+            if (args.name) q.name = args.name;
+            const res = await genesysApi("GET", "/architect/emergencygroups", q);
+            return { content: [{ type: "text", text: JSON.stringify(res, null, 2) }] };
+          }
+          case "get": {
+            const safeEgId = assertUuid(args.emergencyGroupId, "emergencyGroupId");
+            const res = await genesysApi("GET", `/architect/emergencygroups/${safeEgId}`);
+            return { content: [{ type: "text", text: JSON.stringify(res, null, 2) }] };
+          }
+          case "update": {
+            const safeEgId = assertUuid(args.emergencyGroupId, "emergencyGroupId");
+            const existing = await genesysApi("GET", `/architect/emergencygroups/${safeEgId}`);
+            const body = {
+              name: args.name ?? existing.name,
+              description: args.description ?? existing.description,
+              version: existing.version,
+              enabled: typeof args.enabled === "boolean" ? args.enabled : existing.enabled,
+              emergencyCallFlows: Array.isArray(args.emergencyCallFlows) ? args.emergencyCallFlows : existing.emergencyCallFlows,
+            };
+            const res = await genesysApi("PUT", `/architect/emergencygroups/${safeEgId}`, {}, body);
+            if (res.dryRun) {
+              return {
+                content: [{
+                  type: "text",
+                  text: JSON.stringify({
+                    ...res,
+                    previousState: { name: existing.name, enabled: existing.enabled, version: existing.version },
+                    proposedState: { name: body.name, enabled: body.enabled, version: body.version },
+                  }, null, 2)
+                }]
+              };
+            }
+            return { content: [{ type: "text", text: JSON.stringify(res, null, 2) }] };
+          }
+          default:
+            throw new Error(`Unsupported emergency group action: ${action}`);
+        }
+      }
+
+      // ----------------------------------------------------------------------
+      // 12. HISTORICAL QUEUE & CONVERSATION ANALYTICS (READ-ONLY)
+      // ----------------------------------------------------------------------
+      case "query_historical_analytics": {
+        const { action, pageSize = 25, pageNumber = 1 } = args;
+        const defaultInterval = () => {
+          const end = new Date();
+          const start = new Date(end.getTime() - 24 * 60 * 60 * 1000);
+          return `${start.toISOString()}/${end.toISOString()}`;
+        };
+        const resolveQueueFilter = async () => {
+          let queueIds = Array.isArray(args.queueIds) ? args.queueIds.filter(Boolean).map((id) => assertUuid(id, "queueId")) : [];
+          const queueNamesById = {};
+          if (!queueIds.length && args.queueName) {
+            const queuesRes = await genesysApi("GET", "/routing/queues", { name: args.queueName, pageSize: 25 });
+            for (const item of queuesRes.entities || []) {
+              queueIds.push(item.id);
+              queueNamesById[item.id] = item.name;
+            }
+          }
+          return { queueIds, queueNamesById };
+        };
+
+        switch (action) {
+          case "queue_aggregates": {
+            const { queueIds, queueNamesById } = await resolveQueueFilter();
+            if (args.queueName && !queueIds.length) {
+              return { content: [{ type: "text", text: JSON.stringify({ results: [], message: `No queues matched '${args.queueName}'.` }, null, 2) }] };
+            }
+
+            const clauses = [];
+            if (queueIds.length) {
+              clauses.push({
+                type: "or",
+                predicates: queueIds.map((id) => ({ type: "dimension", dimension: "queueId", operator: "matches", value: id })),
+              });
+            }
+            if (args.mediaType) {
+              clauses.push({
+                type: "or",
+                predicates: [{ type: "dimension", dimension: "mediaType", operator: "matches", value: args.mediaType }],
+              });
+            }
+            if (args.direction) {
+              clauses.push({
+                type: "or",
+                predicates: [{ type: "dimension", dimension: "direction", operator: "matches", value: args.direction }],
+              });
+            }
+
+            const body = {
+              interval: args.interval || defaultInterval(),
+              groupBy: ["queueId", "mediaType"],
+              metrics: ["nOffered", "tAnswered", "tAbandon", "tHandle", "tTalk", "tWait", "tAcw", "oServiceLevel", "oServiceTarget"],
+            };
+            if (args.granularity) body.granularity = args.granularity;
+            if (clauses.length) body.filter = { type: "and", clauses };
+
+            const res = await genesysApi("POST", "/analytics/conversations/aggregates/query", {}, body, { readOnly: true });
+            if (Object.keys(queueNamesById).length && Array.isArray(res.results)) {
+              res.results = res.results.map((r) => ({
+                ...r,
+                queueName: queueNamesById[r.group?.queueId] || undefined,
+              }));
+            }
+            return { content: [{ type: "text", text: JSON.stringify(res, null, 2) }] };
+          }
+          case "conversation_details": {
+            const { queueIds } = await resolveQueueFilter();
+            if (args.queueName && !queueIds.length) {
+              return { content: [{ type: "text", text: JSON.stringify({ conversations: [], totalHits: 0, message: `No queues matched '${args.queueName}'.` }, null, 2) }] };
+            }
+
+            const segmentClauses = [];
+            if (queueIds.length) {
+              segmentClauses.push({
+                type: "or",
+                predicates: queueIds.map((id) => ({ type: "dimension", dimension: "queueId", operator: "matches", value: id })),
+              });
+            }
+            if (args.userId) {
+              const safeUserId = assertUuid(args.userId, "userId");
+              segmentClauses.push({
+                type: "or",
+                predicates: [{ type: "dimension", dimension: "userId", operator: "matches", value: safeUserId }],
+              });
+            }
+            if (args.mediaType) {
+              segmentClauses.push({
+                type: "or",
+                predicates: [{ type: "dimension", dimension: "mediaType", operator: "matches", value: args.mediaType }],
+              });
+            }
+            if (args.direction) {
+              segmentClauses.push({
+                type: "or",
+                predicates: [{ type: "dimension", dimension: "direction", operator: "matches", value: args.direction }],
+              });
+            }
+
+            const body = {
+              interval: args.interval || defaultInterval(),
+              order: "desc",
+              orderBy: "conversationStart",
+              paging: { pageSize, pageNumber },
+            };
+            if (segmentClauses.length) {
+              body.segmentFilters = [{ type: "and", clauses: segmentClauses }];
+            }
+
+            const res = await genesysApi("POST", "/analytics/conversations/details/query", {}, body, { readOnly: true });
+            return { content: [{ type: "text", text: JSON.stringify(res, null, 2) }] };
+          }
+          default:
+            throw new Error(`Unsupported historical analytics action: ${action}`);
         }
       }
 

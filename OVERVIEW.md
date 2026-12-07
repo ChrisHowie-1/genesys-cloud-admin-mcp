@@ -8,8 +8,8 @@
 
 **Model Context Protocol (MCP)** is an industry-standard way to connect AI assistants to business platforms safely. Rather than relying on a single AI vendor, our Genesys Cloud setup is split into two focused connectors:
 
-- **Insights & Quality Connector (Read-Only)**: Pulls call volumes, audio quality scores, call transcripts, customer sentiment, detected topics, and integration usage — with zero ability to change anything.
-- **Genesys Cloud Admin Connector (Guarded Actions)**: Handles live wallboard visibility, configuration audits, change-history tracking, and approved day-to-day administration.
+- **Genesys Cloud Admin Connector (All-in-One Guarded Actions & Reporting)**: Covers live wallboard visibility, historical queue SLA/abandon/handle-time reporting, organisation divisions, emergency outage toggles, configuration audits, change-history tracking, and approved day-to-day administration in a single install.
+- **Optional Deep-Insights Connector (Read-Only)**: Adds speech transcripts, customer sentiment, detected topics, and voice audio quality scores when needed — with zero ability to change anything.
 
 ---
 
@@ -18,8 +18,8 @@
 | Area | Example Plain-English Questions & Tasks |
 | :--- | :--- |
 | **Auditing & Governance** | *"Who changed routing or user permissions in the last 24 hours?"* · *"Which call flows rely on this holiday schedule before we touch it?"* · *"Audit all phone numbers, inbound routes, and active API integrations."* |
-| **Live & Historical Analysis** | *"How many callers are waiting right now and how many agents are on queue?"* · *"Find calls with poor audio quality this morning and summarise why customers were frustrated."* |
-| **Safe Automation** | *"Onboard a new starter with the right division, roles, skills, queues, and WebRTC phone."* · *"Add the bank holiday schedule to our opening hours."* · *"Update an emergency announcement row in our routing table."* |
+| **Live & Historical Analysis** | *"How many callers are waiting right now and how many agents are on queue?"* · *"What were our SLA, abandon rate, and average handle time by queue yesterday?"* |
+| **Safe Automation** | *"Onboard a new starter with the right division, roles, skills, queues, and WebRTC phone."* · *"Preview toggling our emergency outage group before switching it on."* · *"Add the bank holiday schedule to our opening hours."* |
 
 ---
 
