@@ -2,11 +2,14 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { spawn } from "node:child_process";
 import fs from "node:fs";
+import os from "node:os";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
+import { buildServerEntry, getAppTargets, mergeMcpConfigFile } from "../scripts/setup.js";
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const BIN_PATH = path.resolve(__dirname, "../bin/genesys-cloud-admin-mcp.js");
+const SETUP_PATH = path.resolve(__dirname, "../scripts/setup.js");
 
 function runRpcSession(requests, extraEnv = {}) {
   return new Promise((resolve, reject) => {
@@ -120,4 +123,59 @@ test("MCP handshake, tool catalog, dry-run previews, guardrail interlock, and UU
   assert.match(responses.get(8).result.content[0].text, /Invalid divisionId/);
   assert.match(responses.get(9).result.content[0].text, /Invalid emergencyGroupId/);
   assert.match(responses.get(10).result.content[0].text, /Invalid userId/);
+});
+
+test("setup wizard safely merges config, creates backup, sets 0600 permissions, and rejects invalid JSON", () => {
+  const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), "genesys-mcp-setup-"));
+  try {
+    const cfgPath = path.join(tmpDir, "mcp_config.json");
+    fs.writeFileSync(cfgPath, JSON.stringify({ mcpServers: { existingTool: { command: "echo" } } }, null, 2));
+
+    const entry = buildServerEntry({
+      region: "euw2.pure.cloud",
+      clientId: "cid-123",
+      clientSecret: "sec-456",
+      allowMutations: false,
+    });
+    const { backupPath } = mergeMcpConfigFile(cfgPath, "mcpServers", "genesysCloudAdmin", entry);
+
+    assert.ok(backupPath && fs.existsSync(backupPath), "Expected backup file before overwrite");
+    const merged = JSON.parse(fs.readFileSync(cfgPath, "utf8"));
+    assert.deepEqual(merged.mcpServers.existingTool, { command: "echo" });
+    assert.equal(merged.mcpServers.genesysCloudAdmin.env.GENESYSCLOUD_ALLOW_MUTATIONS, "false");
+    assert.equal(fs.statSync(cfgPath).mode & 0o777, 0o600);
+
+    // Cross-platform target paths & VS Code root key
+    const winTargets = getAppTargets("win32", "C:\\Users\\demo", { APPDATA: "C:\\Users\\demo\\AppData\\Roaming" }, "C:\\work");
+    assert.match(winTargets[0].configPath, /Claude.*claude_desktop_config\.json$/);
+    assert.equal(winTargets.find((t) => t.id === "vscode").rootKey, "servers");
+
+    // Rejects malformed JSON instead of clobbering
+    const badPath = path.join(tmpDir, "broken.json");
+    fs.writeFileSync(badPath, "{ broken json");
+    assert.throws(() => mergeMcpConfigFile(badPath, "mcpServers", "genesysCloudAdmin", entry), /not valid JSON/);
+  } finally {
+    fs.rmSync(tmpDir, { recursive: true, force: true });
+  }
+});
+
+test("setup wizard CLI print-only mode completes interactively", async () => {
+  const output = await new Promise((resolve, reject) => {
+    const proc = spawn(process.execPath, [SETUP_PATH, "--skip-check"], { stdio: ["pipe", "pipe", "pipe"] });
+    let stdout = "";
+    let stderr = "";
+    proc.stdout.on("data", (d) => { stdout += d.toString(); });
+    proc.stderr.on("data", (d) => { stderr += d.toString(); });
+    proc.on("close", (code) => {
+      if (code !== 0) reject(new Error(`setup exited ${code}: ${stderr}`));
+      else resolve(stdout);
+    });
+    // Region 1 (UK), Client ID, Secret, Mode 1 (Read-Only), App 6 (Print-only)
+    proc.stdin.write("1\ndemo-client-id\ndemo-secret\n1\n6\n");
+    proc.stdin.end();
+  });
+
+  assert.match(output, /"genesysCloudAdmin"/);
+  assert.match(output, /"GENESYSCLOUD_REGION": "euw2\.pure\.cloud"/);
+  assert.match(output, /"GENESYSCLOUD_ALLOW_MUTATIONS": "false"/);
 });

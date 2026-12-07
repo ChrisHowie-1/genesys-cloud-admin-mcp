@@ -9,6 +9,7 @@
   },
   "files": [
     "bin/",
+    "scripts/",
     "README.md",
     "OVERVIEW.md",
     ".env.example"
@@ -17,6 +18,7 @@
     "node": ">=18.0.0"
   },
   "scripts": {
+    "setup": "node scripts/setup.js",
     "start": "node bin/genesys-cloud-admin-mcp.js",
     "test": "node --test test/smoke.test.js"
   },
