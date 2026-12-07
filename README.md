@@ -45,6 +45,8 @@ The guided setup will:
 - Default to **Read-Only & Preview Mode** so nothing changes by accident,
 - Automatically back up and update your chosen AI app (**Claude Desktop, ChatGPT Desktop/Codex, ChatGPT Web HTTP mode, Cursor, VS Code, or Antigravity**) — no manual config editing required.
 
+> **Managing multiple Genesys Cloud orgs (e.g. Prod + Sandbox)?** Just run `npm run setup` once per org and give each one a short nickname — both orgs are registered side by side without overwriting each other.
+
 > **Using ChatGPT Web or Claude Web?** Pick option **3 (ChatGPT Web / Claude Web)** during `npm run setup`, then run `npm run start:http` behind an HTTPS URL (such as Cloudflare Tunnel or a company reverse proxy) and paste the generated URL + Bearer token into ChatGPT's Connectors settings.
 
 ---

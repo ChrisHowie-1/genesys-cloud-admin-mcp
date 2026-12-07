@@ -38,9 +38,11 @@ import {
   ListToolsRequestSchema,
 } from "@modelcontextprotocol/sdk/types.js";
 
-// Load local .env file if present (never overrides explicitly exported environment variables)
+// Load local .env file (or explicit --env <path>) if present (never overrides explicitly exported env vars)
 (function loadDotEnvIfPresent() {
-  const envPath = path.resolve(process.cwd(), ".env");
+  const envArgIdx = process.argv.indexOf("--env");
+  const customEnv = envArgIdx >= 0 ? process.argv[envArgIdx + 1] : process.env.MCP_ENV_FILE;
+  const envPath = path.resolve(process.cwd(), customEnv || ".env");
   if (!fs.existsSync(envPath)) return;
   try {
     const lines = fs.readFileSync(envPath, "utf8").split(/\r?\n/);

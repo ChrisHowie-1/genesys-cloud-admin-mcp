@@ -116,6 +116,26 @@ export function writeHttpEnvFile(envPath, { region, clientId, clientSecret, allo
   return { envPath, backupPath };
 }
 
+export function sanitizeOrgSlug(raw) {
+  if (!raw) return "";
+  return String(raw)
+    .trim()
+    .toLowerCase()
+    .replace(/[^a-z0-9_-]+/g, "_")
+    .replace(/^[_-]+|[_-]+$/g, "")
+    .slice(0, 40);
+}
+
+export function buildServerName(orgSlug, style = "camel") {
+  const slug = sanitizeOrgSlug(orgSlug);
+  if (!slug) {
+    return style === "snake" ? "genesys_cloud_admin" : style === "kebab" ? "genesys-cloud-admin" : "genesysCloudAdmin";
+  }
+  if (style === "snake") return `genesys_cloud_admin_${slug}`;
+  if (style === "kebab") return `genesys-cloud-admin-${slug.replace(/_/g, "-")}`;
+  return `genesysCloudAdmin_${slug}`;
+}
+
 export function buildServerEntry({ region, clientId, clientSecret, allowMutations = false, binPath = BIN_PATH }) {
   return {
     command: "node",
@@ -246,7 +266,14 @@ async function runWizard() {
     console.log("This takes ~1 minute. Have your Genesys Cloud OAuth Client ID and Secret ready");
     console.log("(found in Genesys Cloud -> Admin -> Integrations -> OAuth).\n");
 
-    console.log("Step 1 of 4: Choose your Genesys Cloud region:");
+    console.log("Step 1 of 5: Give this Genesys Cloud org a short nickname (optional — helpful if you manage multiple orgs):");
+    const orgNickname = (await ui.ask("  Org nickname (press Enter for default, or type e.g. prod / sandbox): ")).trim();
+    const orgSlug = sanitizeOrgSlug(orgNickname);
+    if (orgNickname && !orgSlug) {
+      throw new Error(`Nickname "${orgNickname}" has no letters or numbers. Use a simple name like "prod" or "sandbox".`);
+    }
+
+    console.log("\nStep 2 of 5: Choose your Genesys Cloud region:");
     for (const r of REGIONS) {
       console.log(`  ${r.key}) ${r.label}`);
     }
@@ -260,7 +287,7 @@ async function runWizard() {
       throw new Error("Invalid region domain.");
     }
 
-    console.log("\nStep 2 of 4: Enter your Genesys Cloud OAuth credentials:");
+    console.log("\nStep 3 of 5: Enter your Genesys Cloud OAuth credentials:");
     const clientId = (await ui.ask("  OAuth Client ID: ")).trim();
     const clientSecret = (await ui.ask("  OAuth Client Secret: ")).trim();
     if (!clientId || !clientSecret) {
@@ -283,14 +310,14 @@ async function runWizard() {
       }
     }
 
-    console.log("\nStep 3 of 4: Choose safety mode:");
+    console.log("\nStep 4 of 5: Choose safety mode:");
     console.log("  1) Read-Only & Preview Mode (Recommended — safe audits, live metrics & dry-run previews)");
     console.log("  2) Live Admin Mode (Allows making real changes in Genesys Cloud)");
     const modeChoice = (await ui.ask("\nEnter number [1]: ")).trim() || "1";
     const allowMutations = modeChoice === "2";
 
     const targets = getAppTargets();
-    console.log("\nStep 4 of 4: Which AI app are you connecting?");
+    console.log("\nStep 5 of 5: Which AI app are you connecting?");
     for (const t of targets) {
       console.log(`  ${t.key}) ${t.label}`);
     }
@@ -298,10 +325,13 @@ async function runWizard() {
     const target = targets.find((t) => t.key === appChoice) || targets[0];
 
     const entry = buildServerEntry({ region, clientId, clientSecret, allowMutations });
+    const camelName = buildServerName(orgSlug, "camel");
+    const snakeName = buildServerName(orgSlug, "snake");
+    const kebabName = buildServerName(orgSlug, "kebab");
 
     if (target.id === "chatgpt-codex") {
-      const { configPath, backupPath } = mergeCodexTomlFile(target.configPath, "genesys_cloud_admin", entry);
-      console.log(`\nSaved Codex / ChatGPT Desktop configuration to: ${configPath}`);
+      const { configPath, backupPath } = mergeCodexTomlFile(target.configPath, snakeName, entry);
+      console.log(`\nSaved Codex / ChatGPT Desktop configuration (${snakeName}) to: ${configPath}`);
       if (backupPath) {
         console.log(`Backed up previous config to: ${backupPath}`);
       }
@@ -313,7 +343,8 @@ async function runWizard() {
 
     if (target.id === "chatgpt-web") {
       const authToken = crypto.randomBytes(24).toString("hex");
-      const { envPath, backupPath } = writeHttpEnvFile(target.configPath, {
+      const envFile = orgSlug ? path.join(path.dirname(target.configPath), `.env.${orgSlug}`) : target.configPath;
+      const { envPath, backupPath } = writeHttpEnvFile(envFile, {
         region,
         clientId,
         clientSecret,
@@ -322,10 +353,10 @@ async function runWizard() {
       });
       console.log(`\nSaved secure HTTP settings (0600) to: ${envPath}`);
       if (backupPath) {
-        console.log(`Backed up previous .env to: ${backupPath}`);
+        console.log(`Backed up previous env file to: ${backupPath}`);
       }
       console.log("\nStart the web connector locally with:");
-      console.log("  npm run start:http");
+      console.log(orgSlug ? `  npm run start:http -- --env .env.${orgSlug}` : "  npm run start:http");
       console.log("\nLocal endpoint: http://127.0.0.1:8788/mcp");
       console.log(`Bearer token (keep private): ${authToken}`);
       console.log("\nTo connect ChatGPT Web or Claude Web:");
@@ -337,7 +368,7 @@ async function runWizard() {
     if (target.id === "claude-code") {
       console.log("\nCopy and run this command in your terminal:\n");
       console.log(
-        `claude mcp add genesys-cloud-admin ` +
+        `claude mcp add ${kebabName} ` +
         `-e GENESYSCLOUD_REGION=${shellEscape(region)} ` +
         `-e GENESYSCLOUD_OAUTHCLIENT_ID=${shellEscape(clientId)} ` +
         `-e GENESYSCLOUD_OAUTHCLIENT_SECRET=${shellEscape(clientSecret)} ` +
@@ -350,12 +381,12 @@ async function runWizard() {
 
     if (target.id === "print-only") {
       console.log("\nPaste this into your AI app's MCP configuration file:\n");
-      console.log(JSON.stringify({ mcpServers: { genesysCloudAdmin: entry } }, null, 2));
+      console.log(JSON.stringify({ mcpServers: { [camelName]: entry } }, null, 2));
       return;
     }
 
-    const { configPath, backupPath } = mergeMcpConfigFile(target.configPath, target.rootKey, "genesysCloudAdmin", entry);
-    console.log(`\nSaved configuration to: ${configPath}`);
+    const { configPath, backupPath } = mergeMcpConfigFile(target.configPath, target.rootKey, camelName, entry);
+    console.log(`\nSaved configuration (${camelName}) to: ${configPath}`);
     if (backupPath) {
       console.log(`Backed up previous config to: ${backupPath}`);
     }

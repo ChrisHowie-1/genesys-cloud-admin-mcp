@@ -5,7 +5,7 @@ import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
-import { buildServerEntry, getAppTargets, mergeCodexTomlFile, mergeMcpConfigFile, writeHttpEnvFile } from "../scripts/setup.js";
+import { buildServerEntry, buildServerName, getAppTargets, mergeCodexTomlFile, mergeMcpConfigFile, writeHttpEnvFile } from "../scripts/setup.js";
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const BIN_PATH = path.resolve(__dirname, "../bin/genesys-cloud-admin-mcp.js");
@@ -170,14 +170,18 @@ test("setup wizard CLI print-only mode completes interactively", async () => {
       if (code !== 0) reject(new Error(`setup exited ${code}: ${stderr}`));
       else resolve(stdout);
     });
-    // Region 1 (UK), Client ID, Secret, Mode 1 (Read-Only), App 8 (Print-only)
-    proc.stdin.write("1\ndemo-client-id\ndemo-secret\n1\n8\n");
+    // Org nickname "sandbox", Region 1 (UK), Client ID, Secret, Mode 1 (Read-Only), App 8 (Print-only)
+    proc.stdin.write("sandbox\n1\ndemo-client-id\ndemo-secret\n1\n8\n");
     proc.stdin.end();
   });
 
-  assert.match(output, /"genesysCloudAdmin"/);
+  assert.match(output, /"genesysCloudAdmin_sandbox"/);
   assert.match(output, /"GENESYSCLOUD_REGION": "euw2\.pure\.cloud"/);
   assert.match(output, /"GENESYSCLOUD_ALLOW_MUTATIONS": "false"/);
+  assert.equal(buildServerName("Prod UK", "camel"), "genesysCloudAdmin_prod_uk");
+  assert.equal(buildServerName("Prod UK", "snake"), "genesys_cloud_admin_prod_uk");
+  assert.equal(buildServerName("Prod UK", "kebab"), "genesys-cloud-admin-prod-uk");
+  assert.equal(buildServerName("", "camel"), "genesysCloudAdmin");
 });
 
 test("setup wizard safely merges Codex/ChatGPT TOML config and writes secure HTTP .env", () => {
