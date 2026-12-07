@@ -47,7 +47,22 @@ The guided setup will:
 
 > **Managing multiple Genesys Cloud orgs (e.g. Prod + Sandbox)?** Just run `npm run setup` once per org and give each one a short nickname — both orgs are registered side by side without overwriting each other.
 
-> **Using ChatGPT (Web or Desktop)?** Regular ChatGPT chat does **not** load local Codex configs (Option 2 is for OpenAI Codex CLI/App only). Pick **Option 3** during `npm run setup`, run `npm run start:http`, and expose `http://127.0.0.1:8788` over HTTPS (e.g. `cloudflared tunnel --url http://127.0.0.1:8788` or Railway). Then open **[chatgpt.com](https://chatgpt.com)** in your browser → **Plugins → `+` → Add custom MCP server**, enter `https://<your-https-url>/mcp`, choose **Authentication: OAuth**, click **Create as a plugin**, paste your generated **Connector Passcode** (`MCP_AUTH_TOKEN`) on the approval screen, and install/enable the plugin (it syncs automatically to ChatGPT Desktop). Finally, **open a new chat and select the plugin via `+` or `@`** (Business/Enterprise workspaces may require an admin to allow custom MCP plugins).
+> **Using ChatGPT (Web or Desktop)?** Regular ChatGPT chat calls MCP servers from OpenAI's cloud (it does **not** load local Codex configs). The easiest way with zero tunnels is deploying this repo once to **Railway** (see below) — or run Option 3 locally behind an HTTPS tunnel.
+
+### Deploying on Railway (Easiest for ChatGPT — No Tunnels)
+
+1. In **Railway**, create a new project from this GitHub repo (`railway.json` automatically configures `npm run start:http` and `/health` — private repos work once your GitHub account is connected).
+2. Add these 4 Variables in Railway (**Settings → Variables**):
+   - `GENESYSCLOUD_REGION` (e.g. `euw2.pure.cloud`)
+   - `GENESYSCLOUD_OAUTHCLIENT_ID`
+   - `GENESYSCLOUD_OAUTHCLIENT_SECRET`
+   - `MCP_AUTH_TOKEN` (choose any random 24+ character secret — this is your ChatGPT Connector Passcode)
+3. Under **Settings → Networking**, click **Generate Domain** to get your `https://<your-app>.up.railway.app` URL.
+4. Open **[chatgpt.com](https://chatgpt.com)** → **Plugins → `+` → Add custom MCP server**:
+   - **Server URL**: `https://<your-app>.up.railway.app/mcp`
+   - **Authentication**: **OAuth**
+   - Tick *"I understand and want to continue"*, click **Create as a plugin**, paste your `MCP_AUTH_TOKEN` passcode on the approval screen, and install/enable the plugin (syncs automatically to ChatGPT Desktop).
+5. Open a **new chat** and select your Genesys plugin via **`+`** or **`@`**.
 
 ---
 

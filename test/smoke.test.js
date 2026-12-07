@@ -81,7 +81,7 @@ test("MCP handshake, tool catalog, dry-run previews, guardrail interlock, and UU
 
   const init = responses.get(1).result;
   assert.equal(init.serverInfo.name, "genesys-cloud-admin");
-  assert.equal(init.serverInfo.version, "2.4.0");
+  assert.equal(init.serverInfo.version, "2.4.1");
 
   const tools = responses.get(2).result.tools;
   const toolNames = tools.map((t) => t.name);
@@ -272,7 +272,7 @@ test("Streamable HTTP mode fails closed without token, blocks unauthorized reque
     assert.equal(health.status, 200);
     const healthJson = await health.json();
     assert.equal(healthJson.status, "ok");
-    assert.equal(healthJson.version, "2.4.0");
+    assert.equal(healthJson.version, "2.4.1");
     assert.equal(healthJson.oauth, true);
 
     // CORS preflight on /mcp
@@ -537,5 +537,65 @@ test("ChatGPT OAuth 2.1 + PKCE S256 + DCR full flow, security checks, and token 
   } finally {
     proc.kill("SIGTERM");
     if (proc2) proc2.kill("SIGTERM");
+  }
+});
+
+test("Railway cloud mode auto-binds 0.0.0.0:$PORT and trusts Railway HTTPS forwarded headers", async () => {
+  const railwayJson = JSON.parse(
+    fs.readFileSync(path.resolve(__dirname, "../railway.json"), "utf8")
+  );
+  assert.equal(railwayJson.deploy.startCommand, "npm run start:http");
+  assert.equal(railwayJson.deploy.healthcheckPath, "/health");
+
+  const token = "railway-passcode-secret-1234567890";
+  const proc = spawn(process.execPath, [BIN_PATH, "--http"], {
+    env: {
+      ...process.env,
+      GENESYSCLOUD_OAUTHCLIENT_ID: "dummy",
+      GENESYSCLOUD_OAUTHCLIENT_SECRET: "dummy",
+      GENESYSCLOUD_ALLOW_MUTATIONS: "false",
+      MCP_AUTH_TOKEN: token,
+      MCP_HOST: "",
+      MCP_PORT: "",
+      PORT: "0",
+      RAILWAY_ENVIRONMENT: "production",
+      RAILWAY_PUBLIC_DOMAIN: "genesys-mcp-test.up.railway.app",
+    },
+    stdio: ["ignore", "pipe", "pipe"],
+  });
+
+  try {
+    const port = await new Promise((resolve, reject) => {
+      let stderr = "";
+      const timer = setTimeout(() => reject(new Error(`Railway startup timed out: ${stderr}`)), 8000);
+      proc.stderr.on("data", (d) => {
+        stderr += d.toString();
+        const m = stderr.match(/http:\/\/0\.0\.0\.0:(\d+)\/mcp/);
+        if (m) {
+          clearTimeout(timer);
+          resolve(m[1]);
+        }
+      });
+      proc.on("exit", (code) => {
+        clearTimeout(timer);
+        reject(new Error(`Railway HTTP server exited early (${code}): ${stderr}`));
+      });
+    });
+
+    const health = await fetch(`http://127.0.0.1:${port}/health`);
+    assert.equal(health.status, 200);
+
+    const prm = await fetch(`http://127.0.0.1:${port}/.well-known/oauth-protected-resource`, {
+      headers: {
+        "X-Forwarded-Proto": "https",
+        "X-Forwarded-Host": "genesys-mcp-test.up.railway.app",
+      },
+    });
+    assert.equal(prm.status, 200);
+    const prmJson = await prm.json();
+    assert.equal(prmJson.resource, "https://genesys-mcp-test.up.railway.app/mcp");
+    assert.deepEqual(prmJson.authorization_servers, ["https://genesys-mcp-test.up.railway.app"]);
+  } finally {
+    proc.kill("SIGTERM");
   }
 });

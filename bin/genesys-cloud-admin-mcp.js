@@ -67,7 +67,7 @@ import {
   } catch {}
 })();
 
-const SERVER_VERSION = "2.4.0";
+const SERVER_VERSION = "2.4.1";
 
 const ALWAYS_READ_ONLY_TOOLS = new Set([
   "manage_flows",
@@ -1665,10 +1665,14 @@ async function startHttpServer() {
     process.exit(1);
   }
 
-  const host = process.env.MCP_HOST || "127.0.0.1";
-  const port = Number(process.env.MCP_PORT || 8788);
+  const isCloudPlatform = Boolean(process.env.PORT || process.env.RAILWAY_ENVIRONMENT);
+  const host = process.env.MCP_HOST || (isCloudPlatform ? "0.0.0.0" : "127.0.0.1");
+  const rawPort = process.env.MCP_PORT !== undefined && process.env.MCP_PORT !== ""
+    ? process.env.MCP_PORT
+    : (process.env.PORT !== undefined && process.env.PORT !== "" ? process.env.PORT : "8788");
+  const port = Number(rawPort);
   if (!Number.isInteger(port) || port < 0 || port > 65535) {
-    console.error(`[CONFIG] Invalid MCP_PORT: ${process.env.MCP_PORT}`);
+    console.error(`[CONFIG] Invalid MCP_PORT/PORT: ${rawPort}`);
     process.exit(1);
   }
 
@@ -1786,6 +1790,9 @@ async function startHttpServer() {
   const addr = httpServer.address();
   const actualPort = typeof addr === "object" && addr ? addr.port : port;
   console.error(`[INIT] Genesys Cloud Admin MCP Server (Streamable HTTP + OAuth 2.1 v${SERVER_VERSION}) listening on http://${host}:${actualPort}/mcp`);
+  if (process.env.RAILWAY_PUBLIC_DOMAIN) {
+    console.error(`[INIT] Railway public endpoint: https://${process.env.RAILWAY_PUBLIC_DOMAIN.trim()}/mcp`);
+  }
 
   const shutdown = () => {
     httpServer.close(() => process.exit(0));
