@@ -1,6 +1,6 @@
 # Genesys Cloud Admin MCP Server
 
-Connect **ChatGPT (Desktop, Codex & Web), Claude (Desktop, Code & Web), Cursor, VS Code, or Google Antigravity** to your **Genesys Cloud** contact centre in about 3 minutes — with built-in read-only safety and preview mode.
+Connect **ChatGPT (Web & Desktop), OpenAI Codex, Claude (Desktop, Code & Web), Cursor, VS Code, or Google Antigravity** to your **Genesys Cloud** contact centre in about 3 minutes — with built-in OAuth 2.1, read-only safety, and preview mode.
 
 > Want a plain-English summary to share with non-technical managers or colleagues? See [OVERVIEW.md](./OVERVIEW.md).
 
@@ -43,11 +43,11 @@ The guided setup will:
 - Ask for your Genesys region, Client ID, and Client Secret,
 - **Test your Genesys login live** so you know it works immediately,
 - Default to **Read-Only & Preview Mode** so nothing changes by accident,
-- Automatically back up and update your chosen AI app (**Claude Desktop, ChatGPT Desktop/Codex, ChatGPT Web HTTP mode, Cursor, VS Code, or Antigravity**) — no manual config editing required.
+- Automatically back up and update your chosen AI app (**Claude Desktop, OpenAI Codex, ChatGPT Web & Desktop OAuth server, Cursor, VS Code, or Antigravity**) — no manual config editing required.
 
 > **Managing multiple Genesys Cloud orgs (e.g. Prod + Sandbox)?** Just run `npm run setup` once per org and give each one a short nickname — both orgs are registered side by side without overwriting each other.
 
-> **Using ChatGPT Web or Claude Web?** Pick option **3 (ChatGPT Web / Claude Web)** during `npm run setup`, then run `npm run start:http` behind an HTTPS URL (such as Cloudflare Tunnel or a company reverse proxy) and paste the generated URL + Bearer token into ChatGPT's Connectors settings.
+> **Using ChatGPT (Web or Desktop)?** Regular ChatGPT chat does **not** load local Codex configs (Option 2 is for OpenAI Codex CLI/App only). Pick **Option 3** during `npm run setup`, start the server with `npm run start:http`, expose `http://127.0.0.1:8788` over HTTPS (e.g. `cloudflared tunnel --url http://127.0.0.1:8788` or Railway), then add `https://<your-https-url>/mcp` in **ChatGPT → Settings → Apps / Connectors → Advanced → Developer mode** with **Authentication: OAuth**. Paste your generated **Connector Passcode** (`MCP_AUTH_TOKEN`) on the browser approval screen, then **open a new chat and select the connector from the `+` menu (or type `@`)** — ChatGPT does not auto-enable custom connectors in existing chats.
 
 ---
 

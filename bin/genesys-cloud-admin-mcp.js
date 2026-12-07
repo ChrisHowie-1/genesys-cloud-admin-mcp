@@ -26,7 +26,6 @@
  */
 
 import { AsyncLocalStorage } from "node:async_hooks";
-import crypto from "node:crypto";
 import fs from "node:fs";
 import http from "node:http";
 import path from "node:path";
@@ -37,6 +36,11 @@ import {
   CallToolRequestSchema,
   ListToolsRequestSchema,
 } from "@modelcontextprotocol/sdk/types.js";
+import {
+  applyApiCorsHeaders,
+  createOAuthHttpController,
+  resolvePublicOrigin,
+} from "../lib/oauth-http.js";
 
 // Load local .env file (or explicit --env <path>) if present (never overrides explicitly exported env vars)
 (function loadDotEnvIfPresent() {
@@ -63,7 +67,35 @@ import {
   } catch {}
 })();
 
-const SERVER_VERSION = "2.3.0";
+const SERVER_VERSION = "2.4.0";
+
+const ALWAYS_READ_ONLY_TOOLS = new Set([
+  "manage_flows",
+  "query_audit_logs",
+  "query_live_operations",
+  "manage_divisions",
+  "query_historical_analytics",
+]);
+
+const DESTRUCTIVE_WHEN_WRITABLE_TOOLS = new Set([
+  "manage_users",
+  "manage_queues",
+  "manage_telephony",
+  "manage_datatables_and_prompts",
+]);
+
+function withToolAnnotations(tool) {
+  const isReadOnly = ALWAYS_READ_ONLY_TOOLS.has(tool.name) || !ALLOW_MUTATIONS;
+  return {
+    ...tool,
+    annotations: {
+      readOnlyHint: isReadOnly,
+      destructiveHint: !isReadOnly && DESTRUCTIVE_WHEN_WRITABLE_TOOLS.has(tool.name),
+      idempotentHint: isReadOnly,
+      openWorldHint: true,
+    },
+  };
+}
 
 const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
@@ -325,8 +357,7 @@ const server = new Server(
 
 // Declare All Genesys Cloud Admin Tools
 server.setRequestHandler(ListToolsRequestSchema, async () => {
-  return {
-    tools: [
+  const tools = [
       // ======================================================================
       // 1. USER & IDENTITY LIFECYCLE (PROVISIONING / DEPROVISIONING)
       // ======================================================================
@@ -713,8 +744,8 @@ server.setRequestHandler(ListToolsRequestSchema, async () => {
           required: ["action"]
         }
       }
-    ]
-  };
+    ];
+  return { tools: tools.map(withToolAnnotations) };
 });
 
 // Tool Handlers Execution Router
@@ -1593,17 +1624,6 @@ server.setRequestHandler(CallToolRequestSchema, async (request) => {
 return server;
 }
 
-function timingSafeBearerMatch(authHeader, expectedToken) {
-  if (!authHeader || typeof authHeader !== "string" || !authHeader.startsWith("Bearer ")) {
-    return false;
-  }
-  const provided = authHeader.slice(7).trim();
-  if (!provided) return false;
-  const h1 = crypto.createHash("sha256").update(provided).digest();
-  const h2 = crypto.createHash("sha256").update(expectedToken).digest();
-  return crypto.timingSafeEqual(h1, h2);
-}
-
 function readJsonBody(req, maxBytes = 1024 * 1024) {
   return new Promise((resolve, reject) => {
     const chunks = [];
@@ -1652,27 +1672,76 @@ async function startHttpServer() {
     process.exit(1);
   }
 
+  const publicUrl = (process.env.MCP_PUBLIC_URL || "").trim();
+  const oauth = createOAuthHttpController({
+    authToken,
+    allowMutations: ALLOW_MUTATIONS,
+    publicUrl,
+  });
+
   const httpServer = http.createServer(async (req, res) => {
     const reqPath = (req.url || "/").split("?")[0];
+    const listenAddr = httpServer.address();
+    const listeningPort = typeof listenAddr === "object" && listenAddr ? listenAddr.port : port;
 
     if (req.method === "GET" && reqPath === "/health") {
-      res.writeHead(200, { "Content-Type": "application/json" });
-      res.end(JSON.stringify({ status: "ok", server: "genesys-cloud-admin", version: SERVER_VERSION }));
+      applyApiCorsHeaders(res);
+      res.writeHead(200, { "Content-Type": "application/json", "X-Content-Type-Options": "nosniff" });
+      res.end(
+        JSON.stringify({
+          status: "ok",
+          server: "genesys-cloud-admin",
+          version: SERVER_VERSION,
+          oauth: true,
+          mode: ALLOW_MUTATIONS ? "live_admin" : "read_only_preview",
+        })
+      );
       return;
     }
 
-    if (reqPath !== "/mcp") {
-      res.writeHead(404, { "Content-Type": "application/json" });
-      res.end(JSON.stringify({ error: "Not found. Use /mcp for MCP requests or /health for status." }));
+    if (await oauth.handleOAuthRoute(req, res, listeningPort)) {
       return;
     }
 
-    if (!timingSafeBearerMatch(req.headers.authorization, authToken)) {
+    if (reqPath !== "/mcp" && reqPath !== "/mcp/") {
+      applyApiCorsHeaders(res);
+      res.writeHead(404, { "Content-Type": "application/json", "X-Content-Type-Options": "nosniff" });
+      res.end(
+        JSON.stringify({
+          error: "Not found. Use /mcp for MCP requests, /.well-known/oauth-protected-resource for OAuth discovery, or /health for status.",
+        })
+      );
+      return;
+    }
+
+    applyApiCorsHeaders(res);
+    if (req.method === "OPTIONS") {
+      res.writeHead(204);
+      res.end();
+      return;
+    }
+
+    const origin = resolvePublicOrigin(req, listeningPort, publicUrl);
+    const authResult = oauth.verifyBearerRequest(req, origin);
+    if (!authResult.ok) {
       res.writeHead(401, {
         "Content-Type": "application/json",
-        "WWW-Authenticate": 'Bearer realm="genesys-cloud-admin-mcp"',
+        "WWW-Authenticate": oauth.buildWwwAuthenticate(origin),
       });
-      res.end(JSON.stringify({ error: "Unauthorized. Provide Authorization: Bearer <MCP_AUTH_TOKEN>." }));
+      res.end(
+        JSON.stringify({
+          error: "Unauthorized. Complete OAuth 2.1 authorization or provide Authorization: Bearer <MCP_AUTH_TOKEN>.",
+        })
+      );
+      return;
+    }
+
+    if (req.method === "GET") {
+      res.writeHead(405, {
+        "Content-Type": "application/json",
+        Allow: "POST, DELETE, OPTIONS",
+      });
+      res.end(JSON.stringify({ error: "Method Not Allowed. This stateless MCP endpoint accepts POST requests." }));
       return;
     }
 
@@ -1689,7 +1758,10 @@ async function startHttpServer() {
     }
 
     const mcpServer = createMcpServer();
-    const transport = new StreamableHTTPServerTransport({ sessionIdGenerator: undefined });
+    const transport = new StreamableHTTPServerTransport({
+      sessionIdGenerator: undefined,
+      enableJsonResponse: true,
+    });
     res.on("close", () => {
       transport.close().catch(() => {});
       mcpServer.close().catch(() => {});
@@ -1713,7 +1785,7 @@ async function startHttpServer() {
 
   const addr = httpServer.address();
   const actualPort = typeof addr === "object" && addr ? addr.port : port;
-  console.error(`[INIT] Genesys Cloud Admin MCP Server (Streamable HTTP v${SERVER_VERSION}) listening on http://${host}:${actualPort}/mcp`);
+  console.error(`[INIT] Genesys Cloud Admin MCP Server (Streamable HTTP + OAuth 2.1 v${SERVER_VERSION}) listening on http://${host}:${actualPort}/mcp`);
 
   const shutdown = () => {
     httpServer.close(() => process.exit(0));

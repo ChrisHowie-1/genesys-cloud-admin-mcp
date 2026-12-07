@@ -38,8 +38,8 @@ export function getAppTargets(platform = process.platform, home = os.homedir(), 
 
   return [
     { key: "1", id: "claude-desktop", label: "Claude Desktop", configPath: claudePath, rootKey: "mcpServers" },
-    { key: "2", id: "chatgpt-codex", label: "ChatGPT Desktop / Codex CLI (~/.codex/config.toml)", configPath: path.join(home, ".codex", "config.toml"), rootKey: "toml" },
-    { key: "3", id: "chatgpt-web", label: "ChatGPT Web / Claude Web (Streamable HTTP mode — writes .env)", configPath: path.join(cwd, ".env"), rootKey: "env" },
+    { key: "2", id: "chatgpt-codex", label: "OpenAI Codex (Codex CLI / Codex App — ~/.codex/config.toml; NOT regular ChatGPT chat)", configPath: path.join(home, ".codex", "config.toml"), rootKey: "toml" },
+    { key: "3", id: "chatgpt-web", label: "ChatGPT (Web & Desktop) / Claude Web — Remote HTTPS OAuth 2.1 Connector (writes .env)", configPath: path.join(cwd, ".env"), rootKey: "env" },
     { key: "4", id: "cursor", label: "Cursor", configPath: path.join(home, ".cursor", "mcp.json"), rootKey: "mcpServers" },
     { key: "5", id: "vscode", label: "VS Code (GitHub Copilot — current folder)", configPath: path.join(cwd, ".vscode", "mcp.json"), rootKey: "servers" },
     { key: "6", id: "antigravity", label: "Google Antigravity", configPath: path.join(home, ".gemini", "config", "mcp_config.json"), rootKey: "mcpServers" },
@@ -331,13 +331,15 @@ async function runWizard() {
 
     if (target.id === "chatgpt-codex") {
       const { configPath, backupPath } = mergeCodexTomlFile(target.configPath, snakeName, entry);
-      console.log(`\nSaved Codex / ChatGPT Desktop configuration (${snakeName}) to: ${configPath}`);
+      console.log(`\nSaved OpenAI Codex configuration (${snakeName}) to: ${configPath}`);
       if (backupPath) {
         console.log(`Backed up previous config to: ${backupPath}`);
       }
       console.log("\nAll done! Next steps:");
-      console.log("  1. Restart ChatGPT Desktop or start a new Codex session.");
+      console.log("  1. Start a new OpenAI Codex session (Codex CLI or Codex App).");
       console.log('  2. Ask: "List my Genesys Cloud divisions and live queue status."');
+      console.log("\nNote: Regular ChatGPT chat (Web or ChatGPT Desktop) does NOT read ~/.codex/config.toml.");
+      console.log("If you want regular ChatGPT chat instead of Codex, rerun 'npm run setup' and choose option 3.");
       return;
     }
 
@@ -351,17 +353,22 @@ async function runWizard() {
         allowMutations,
         authToken,
       });
-      console.log(`\nSaved secure HTTP settings (0600) to: ${envPath}`);
+      console.log(`\nSaved secure HTTP + OAuth 2.1 settings (0600) to: ${envPath}`);
       if (backupPath) {
         console.log(`Backed up previous env file to: ${backupPath}`);
       }
-      console.log("\nStart the web connector locally with:");
+      console.log("\nStep A — Start the connector server:");
       console.log(orgSlug ? `  npm run start:http -- --env .env.${orgSlug}` : "  npm run start:http");
-      console.log("\nLocal endpoint: http://127.0.0.1:8788/mcp");
-      console.log(`Bearer token (keep private): ${authToken}`);
-      console.log("\nTo connect ChatGPT Web or Claude Web:");
-      console.log("  1. Expose http://127.0.0.1:8788 over HTTPS (e.g. Cloudflare Tunnel, Railway, or your company reverse proxy).");
-      console.log("  2. In ChatGPT -> Settings -> Connectors -> Advanced -> Developer mode, add https://<your-https-url>/mcp with that Bearer token.");
+      console.log("\nStep B — Expose http://127.0.0.1:8788 over public HTTPS (in a second terminal or cloud host):");
+      console.log("  cloudflared tunnel --url http://127.0.0.1:8788");
+      console.log("  (or host on Railway / company reverse proxy)");
+      console.log(`\nConnector Passcode (MCP_AUTH_TOKEN — keep private): ${authToken}`);
+      console.log("\nStep C — Connect in ChatGPT (Web or Desktop):");
+      console.log("  1. Turn on Developer mode in ChatGPT Settings -> Apps / Connectors -> Advanced.");
+      console.log("  2. Add a custom MCP server with URL: https://<your-https-url>/mcp");
+      console.log("  3. Choose Authentication: OAuth (built-in OAuth 2.1 + PKCE is automatic).");
+      console.log("  4. When the approval page opens, paste your Connector Passcode above and click Authorize.");
+      console.log("  5. IMPORTANT: Open a NEW chat and explicitly select your Genesys connector from the '+' menu (or type '@').");
       return;
     }
 
