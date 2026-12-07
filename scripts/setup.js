@@ -363,12 +363,13 @@ async function runWizard() {
       console.log("  cloudflared tunnel --url http://127.0.0.1:8788");
       console.log("  (or host on Railway / company reverse proxy)");
       console.log(`\nConnector Passcode (MCP_AUTH_TOKEN — keep private): ${authToken}`);
-      console.log("\nStep C — Connect in ChatGPT (Web or Desktop):");
-      console.log("  1. Turn on Developer mode in ChatGPT Settings -> Apps / Connectors -> Advanced.");
-      console.log("  2. Add a custom MCP server with URL: https://<your-https-url>/mcp");
-      console.log("  3. Choose Authentication: OAuth (built-in OAuth 2.1 + PKCE is automatic).");
+      console.log("\nStep C — Add the connector in ChatGPT (start on chatgpt.com — syncs to ChatGPT Desktop):");
+      console.log("  1. Open https://chatgpt.com in your browser and go to Plugins -> '+' -> Add custom MCP server.");
+      console.log("  2. Enter Server URL: https://<your-https-url>/mcp and choose Authentication: OAuth.");
+      console.log('  3. Tick "I understand and want to continue" and click Create as a plugin.');
       console.log("  4. When the approval page opens, paste your Connector Passcode above and click Authorize.");
-      console.log("  5. IMPORTANT: Open a NEW chat and explicitly select your Genesys connector from the '+' menu (or type '@').");
+      console.log("  5. Install/enable the plugin (syncs automatically to ChatGPT Desktop), then start a NEW chat and select it via '+' or '@'.");
+      console.log("     (Business/Enterprise/Edu workspaces may need an admin to allow custom MCP plugins.)");
       return;
     }
 

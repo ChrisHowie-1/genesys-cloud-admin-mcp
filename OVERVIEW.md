@@ -40,7 +40,7 @@
 Because it follows the open MCP standard, there is **no lock-in** to a single AI tool. The exact same connector can be plugged into:
 
 - **Desktop & Workspace AI Tools**: Claude Desktop, Claude Code, Cursor, Windsurf, VS Code / GitHub Copilot, and Google Antigravity (works on Mac, Windows, and Linux).
-- **Web & Enterprise AI Platforms**: ChatGPT Connectors, Claude Web, and custom internal AI agents (when hosted privately behind your organisation's sign-in/VPN).
+- **Web & Enterprise AI Platforms**: ChatGPT Plugins (Web & Desktop), Claude Web, and custom internal AI agents (when hosted privately behind your organisation's sign-in/VPN).
 
 ### How Onboarding Another Platform Works (3 Simple Steps)
 1. **Create a Scoped Login in Genesys Cloud**: IT creates a dedicated integration login with only the permissions that team needs (for example, read-only for analysts, or user-admin for service desk).
