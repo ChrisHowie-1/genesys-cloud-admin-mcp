@@ -6,5 +6,7 @@ node_modules/
 *.log
 cloudflare/.wrangler/
 cloudflare/.dev.vars
+cloudflare/dist/
+cloudflare/wrangler.local.jsonc
 cloudflare/worker-configuration.d.ts
 
