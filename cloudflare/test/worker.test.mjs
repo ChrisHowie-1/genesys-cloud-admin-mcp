@@ -123,7 +123,7 @@ function startMockGenesysServer() {
       return;
     }
 
-    if (req.method === "GET" && url.pathname === "/api/v2/organization/me") {
+    if (req.method === "GET" && url.pathname === "/api/v2/organizations/me") {
       res.writeHead(200, { "Content-Type": "application/json" });
       res.end(
         JSON.stringify({

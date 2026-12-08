@@ -82,7 +82,7 @@ test("MCP handshake, tool catalog, dry-run previews, guardrail interlock, and UU
 
   const init = responses.get(1).result;
   assert.equal(init.serverInfo.name, "genesys-cloud-admin");
-  assert.equal(init.serverInfo.version, "3.0.0");
+  assert.equal(init.serverInfo.version, "3.0.1");
 
   const tools = responses.get(2).result.tools;
   const toolNames = tools.map((t) => t.name);
@@ -273,7 +273,7 @@ test("Streamable HTTP mode fails closed without token, blocks unauthorized reque
     assert.equal(health.status, 200);
     const healthJson = await health.json();
     assert.equal(healthJson.status, "ok");
-    assert.equal(healthJson.version, "3.0.0");
+    assert.equal(healthJson.version, "3.0.1");
     assert.equal(healthJson.oauth, true);
 
     // CORS preflight on /mcp

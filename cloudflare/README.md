@@ -16,7 +16,7 @@ Once deployed, **colleagues install nothing** — no Node.js, no GitHub, no tunn
 4. Under **Authorized redirect URIs**, add:
    `https://genesys-cloud-admin-mcp.<your-cloudflare-subdomain>.workers.dev/callback`
    *(or your custom domain's `/callback` URL)*.
-5. Under **Scope**, tick the read-only scopes you want colleagues to query (at minimum `organization:readonly`, `users:readonly`, `authorization:readonly`, `analytics:readonly`, `audits:readonly`, `routing:readonly`, `architect:readonly`, `telephony:readonly`, `directory:readonly`).
+5. Under **Scope**, tick the read-only scopes you want colleagues to query (`organization:readonly`, `users:readonly`, `authorization:readonly`, `analytics:readonly`, `audits:readonly`, `routing:readonly`, `architect:readonly`, `telephony:readonly`, `stations:readonly`, `groups:readonly`, `presence:readonly`, `conversations:readonly`, `dependencies:readonly`).
 6. Click **Save** and note the **Client ID** and **Client Secret**.
 
 ### 2. Create the KV Store & Set Secrets

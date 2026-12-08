@@ -466,7 +466,7 @@ export const defaultAuthHandler: ExportedHandler<WorkerEnv> = {
       };
       const [meRes, orgRes] = await Promise.all([
         fetch(`${apiBase}/api/v2/users/me`, { headers: genesysHeaders }),
-        fetch(`${apiBase}/api/v2/organization/me`, { headers: genesysHeaders }),
+        fetch(`${apiBase}/api/v2/organizations/me`, { headers: genesysHeaders }),
       ]);
 
       if (!meRes.ok || !orgRes.ok) {
