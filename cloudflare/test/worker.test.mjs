@@ -490,6 +490,40 @@ test("Cloudflare Worker OAuth 2.1 + Genesys SSO + MCP Streamable HTTP full end-t
     assert.equal(wrapData.wrapUpCodes[1].avgAcwSeconds, 10);
     assert.equal(wrapData.untaggedInteractions.handleCount, 10);
 
+    // 11c. Flexible custom_aggregates supports arbitrary groupBy + metrics with auto name resolution
+    const customRes = await fetch(`${baseUrl}/mcp`, {
+      method: "POST",
+      headers: {
+        Authorization: `Bearer ${tokens.access_token}`,
+        "Content-Type": "application/json",
+        Accept: "application/json, text/event-stream",
+      },
+      body: JSON.stringify({
+        jsonrpc: "2.0",
+        id: 111,
+        method: "tools/call",
+        params: {
+          name: "query_historical_analytics",
+          arguments: {
+            action: "custom_aggregates",
+            groupBy: ["wrapUpCode"],
+            metrics: ["tHandle", "tAcw"],
+            mediaType: "voice",
+          },
+        },
+      }),
+    });
+    assert.equal(customRes.status, 200);
+    const customJson = await customRes.json();
+    assert.notEqual(customJson.result.isError, true);
+    const customData = JSON.parse(customJson.result.content[0].text);
+    assert.deepEqual(customData.groupBy, ["wrapUpCode"]);
+    assert.deepEqual(customData.metrics, ["tHandle", "tAcw"]);
+    const deliveryRow = customData.results.find(
+      (r) => r.group?.wrapUpCode === "ffffffff-ffff-ffff-ffff-ffffffffffff"
+    );
+    assert.equal(deliveryRow?.resolvedNames?.wrapUpCodeName, "Delivery Issue");
+
     // 12. Read-only guardrail blocks live mutations on Worker
     const mutRes = await fetch(`${baseUrl}/mcp`, {
       method: "POST",

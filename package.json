@@ -1,6 +1,6 @@
 {
   "name": "genesys-cloud-admin-mcp",
-  "version": "3.1.0",
+  "version": "3.2.0",
   "description": "Portable, safety-guarded Model Context Protocol (MCP) server for Genesys Cloud administration, auditing, and live operations.",
   "type": "module",
   "main": "bin/genesys-cloud-admin-mcp.js",

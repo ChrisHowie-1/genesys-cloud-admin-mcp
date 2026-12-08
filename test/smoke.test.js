@@ -78,11 +78,13 @@ test("MCP handshake, tool catalog, dry-run previews, guardrail interlock, and UU
     { jsonrpc: "2.0", id: 8, method: "tools/call", params: { name: "manage_divisions", arguments: { action: "get", divisionId: "../bad" } } },
     { jsonrpc: "2.0", id: 9, method: "tools/call", params: { name: "manage_emergency_groups", arguments: { action: "get", emergencyGroupId: "../bad" } } },
     { jsonrpc: "2.0", id: 10, method: "tools/call", params: { name: "query_historical_analytics", arguments: { action: "conversation_details", userId: "../bad" } } },
+    { jsonrpc: "2.0", id: 11, method: "tools/call", params: { name: "query_historical_analytics", arguments: { action: "custom_aggregates", groupBy: ["bad;inject"] } } },
+    { jsonrpc: "2.0", id: 12, method: "tools/call", params: { name: "query_historical_analytics", arguments: { action: "custom_aggregates", divisionIds: ["../bad"] } } },
   ]);
 
   const init = responses.get(1).result;
   assert.equal(init.serverInfo.name, "genesys-cloud-admin");
-  assert.equal(init.serverInfo.version, "3.1.0");
+  assert.equal(init.serverInfo.version, "3.2.0");
 
   const tools = responses.get(2).result.tools;
   const toolNames = tools.map((t) => t.name);
@@ -129,6 +131,8 @@ test("MCP handshake, tool catalog, dry-run previews, guardrail interlock, and UU
   assert.match(responses.get(8).result.content[0].text, /Invalid divisionId/);
   assert.match(responses.get(9).result.content[0].text, /Invalid emergencyGroupId/);
   assert.match(responses.get(10).result.content[0].text, /Invalid userId/);
+  assert.match(responses.get(11).result.content[0].text, /Invalid groupBy value/);
+  assert.match(responses.get(12).result.content[0].text, /Invalid divisionId/);
 });
 
 test("setup wizard safely merges config, creates backup, sets 0600 permissions, and rejects invalid JSON", () => {
@@ -273,7 +277,7 @@ test("Streamable HTTP mode fails closed without token, blocks unauthorized reque
     assert.equal(health.status, 200);
     const healthJson = await health.json();
     assert.equal(healthJson.status, "ok");
-    assert.equal(healthJson.version, "3.1.0");
+    assert.equal(healthJson.version, "3.2.0");
     assert.equal(healthJson.oauth, true);
 
     // CORS preflight on /mcp
