@@ -67,7 +67,7 @@ import {
   } catch {}
 })();
 
-const SERVER_VERSION = "2.4.1";
+const SERVER_VERSION = "2.4.2";
 
 const ALWAYS_READ_ONLY_TOOLS = new Set([
   "manage_flows",

@@ -81,7 +81,7 @@ test("MCP handshake, tool catalog, dry-run previews, guardrail interlock, and UU
 
   const init = responses.get(1).result;
   assert.equal(init.serverInfo.name, "genesys-cloud-admin");
-  assert.equal(init.serverInfo.version, "2.4.1");
+  assert.equal(init.serverInfo.version, "2.4.2");
 
   const tools = responses.get(2).result.tools;
   const toolNames = tools.map((t) => t.name);
@@ -272,7 +272,7 @@ test("Streamable HTTP mode fails closed without token, blocks unauthorized reque
     assert.equal(health.status, 200);
     const healthJson = await health.json();
     assert.equal(healthJson.status, "ok");
-    assert.equal(healthJson.version, "2.4.1");
+    assert.equal(healthJson.version, "2.4.2");
     assert.equal(healthJson.oauth, true);
 
     // CORS preflight on /mcp
@@ -420,12 +420,16 @@ test("ChatGPT OAuth 2.1 + PKCE S256 + DCR full flow, security checks, and token 
     const authPageRes = await fetch(authUrl, { redirect: "manual" });
     assert.equal(authPageRes.status, 200);
     assert.equal(authPageRes.headers.get("x-frame-options"), "DENY");
+    assert.match(
+      authPageRes.headers.get("content-security-policy") || "",
+      /form-action 'self' https:\/\/chatgpt\.com;/
+    );
     const html = await authPageRes.text();
     const txMatch = html.match(/name="tx" value="([0-9a-f]+)"/);
     assert.ok(txMatch, "Expected anti-CSRF tx input in authorize HTML");
     const txId = txMatch[1];
 
-    // 5. Wrong passcode is rejected with 401
+    // 5. Wrong passcode is rejected with 401 (and preserves callback origin in CSP for retry)
     const wrongPassRes = await fetch(`${baseUrl}/oauth/authorize`, {
       method: "POST",
       headers: { "Content-Type": "application/x-www-form-urlencoded" },
@@ -433,6 +437,10 @@ test("ChatGPT OAuth 2.1 + PKCE S256 + DCR full flow, security checks, and token 
       redirect: "manual",
     });
     assert.equal(wrongPassRes.status, 401);
+    assert.match(
+      wrongPassRes.headers.get("content-security-policy") || "",
+      /form-action 'self' https:\/\/chatgpt\.com;/
+    );
 
     // 6. Correct passcode redirects with authorization code & preserved state
     const approveRes = await fetch(`${baseUrl}/oauth/authorize`, {
