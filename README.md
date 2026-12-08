@@ -101,13 +101,13 @@ Fully quit and reopen your AI app, then try one of these prompts:
 
 This repository is free and open-source under the [MIT Licence](./LICENSE) so your IT and InfoSec teams can inspect every line or self-host it directly.
 
-If you would rather skip the OAuth 2.1, Cloudflare Workers, and scope setup — or need a partner-ready rollout for a contact centre — **[TeesGrowth](https://teesgrowth.co.uk)** offers two B2B options:
+If you would rather skip the OAuth 2.1, Cloudflare Workers, and scope setup — or need a partner-ready rollout for a contact centre — **[TeesGrowth](https://teesgrowth.co.uk/services/genesys-cloud-mcp)** offers two B2B options:
 
 - **Done-For-You Client-Hosted Deploy**: Deployed directly into **your own Cloudflare account** with least-privilege `:readonly` Genesys OAuth scopes, org-UUID allowlisting, custom subdomain, live ChatGPT/Claude verification, and an InfoSec & UK GDPR architecture pack (zero ongoing third-party data processing).
 - **Managed Hosted SSO Add-On**: Dedicated single-tenant Cloudflare Worker and isolated KV per organisation, managed upstream releases, and UK admin support.
 - **Custom Genesys AI Workflows**: Scoped write-mode automation with human-in-the-loop `dryRun` approvals and bespoke reporting tools.
 
-For pricing, a 5-minute sandbox demo, or the InfoSec & UK GDPR one-pager, email **hello@teesgrowth.co.uk** or visit **[teesgrowth.co.uk](https://teesgrowth.co.uk)**.
+For pricing, a 5-minute sandbox demo, or the InfoSec & UK GDPR one-pager, email **hello@teesgrowth.co.uk** or see **[teesgrowth.co.uk/services/genesys-cloud-mcp](https://teesgrowth.co.uk/services/genesys-cloud-mcp)**.
 
 ---
 
