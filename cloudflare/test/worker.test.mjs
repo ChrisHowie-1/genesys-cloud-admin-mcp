@@ -148,6 +148,68 @@ function startMockGenesysServer() {
       return;
     }
 
+    if (req.method === "GET" && url.pathname === "/api/v2/routing/wrapupcodes") {
+      res.writeHead(200, { "Content-Type": "application/json" });
+      res.end(
+        JSON.stringify({
+          entities: [
+            { id: "eeeeeeee-eeee-eeee-eeee-eeeeeeeeeeee", name: "Order Query" },
+            { id: "ffffffff-ffff-ffff-ffff-ffffffffffff", name: "Delivery Issue" },
+          ],
+          pageCount: 1,
+          total: 2,
+        })
+      );
+      return;
+    }
+
+    if (req.method === "POST" && url.pathname === "/api/v2/analytics/conversations/aggregates/query") {
+      res.writeHead(200, { "Content-Type": "application/json" });
+      res.end(
+        JSON.stringify({
+          results: [
+            {
+              group: { mediaType: "voice" },
+              data: [
+                {
+                  interval: "2026-11-08T00:00:00Z/2026-12-08T00:00:00Z",
+                  metrics: [
+                    { metric: "tHandle", stats: { count: 10, sum: 600000 } },
+                    { metric: "tAcw", stats: { count: 5, sum: 50000 } },
+                  ],
+                },
+              ],
+            },
+            {
+              group: { mediaType: "voice", wrapUpCode: "ffffffff-ffff-ffff-ffff-ffffffffffff" },
+              data: [
+                {
+                  interval: "2026-11-08T00:00:00Z/2026-12-08T00:00:00Z",
+                  metrics: [
+                    { metric: "tHandle", stats: { count: 75, sum: 9000000 } },
+                    { metric: "tAcw", stats: { count: 75, sum: 1875000 } },
+                  ],
+                },
+              ],
+            },
+            {
+              group: { mediaType: "voice", wrapUpCode: "eeeeeeee-eeee-eeee-eeee-eeeeeeeeeeee" },
+              data: [
+                {
+                  interval: "2026-11-08T00:00:00Z/2026-12-08T00:00:00Z",
+                  metrics: [
+                    { metric: "tHandle", stats: { count: 25, sum: 2500000 } },
+                    { metric: "tAcw", stats: { count: 20, sum: 200000 } },
+                  ],
+                },
+              ],
+            },
+          ],
+        })
+      );
+      return;
+    }
+
     res.writeHead(404, { "Content-Type": "application/json" });
     res.end(JSON.stringify({ error: "not_found" }));
   });
@@ -395,6 +457,38 @@ test("Cloudflare Worker OAuth 2.1 + Genesys SSO + MCP Streamable HTTP full end-t
     assert.equal(payload.total, 2);
     assert.equal(payload.entities[1].name, "Support");
     assert.ok(mockGenesys.state.apiBearerSeen.includes(`Bearer ${mockGenesys.state.issuedAccessToken}`));
+
+    // 11b. Wrap-up code historical analytics aggregates rank codes with percentages, avg ACW & names
+    const wrapRes = await fetch(`${baseUrl}/mcp`, {
+      method: "POST",
+      headers: {
+        Authorization: `Bearer ${tokens.access_token}`,
+        "Content-Type": "application/json",
+        Accept: "application/json, text/event-stream",
+      },
+      body: JSON.stringify({
+        jsonrpc: "2.0",
+        id: 110,
+        method: "tools/call",
+        params: {
+          name: "query_historical_analytics",
+          arguments: { action: "wrapup_aggregates", mediaType: "voice", topN: 5 },
+        },
+      }),
+    });
+    assert.equal(wrapRes.status, 200);
+    const wrapJson = await wrapRes.json();
+    assert.notEqual(wrapJson.result.isError, true);
+    const wrapData = JSON.parse(wrapJson.result.content[0].text);
+    assert.equal(wrapData.totalWrapUpSelections, 100);
+    assert.equal(wrapData.wrapUpCodes.length, 2);
+    assert.equal(wrapData.wrapUpCodes[0].wrapUpCodeName, "Delivery Issue");
+    assert.equal(wrapData.wrapUpCodes[0].percentageOfWrapUps, 75);
+    assert.equal(wrapData.wrapUpCodes[0].avgAcwSeconds, 25);
+    assert.equal(wrapData.wrapUpCodes[1].wrapUpCodeName, "Order Query");
+    assert.equal(wrapData.wrapUpCodes[1].percentageOfWrapUps, 25);
+    assert.equal(wrapData.wrapUpCodes[1].avgAcwSeconds, 10);
+    assert.equal(wrapData.untaggedInteractions.handleCount, 10);
 
     // 12. Read-only guardrail blocks live mutations on Worker
     const mutRes = await fetch(`${baseUrl}/mcp`, {

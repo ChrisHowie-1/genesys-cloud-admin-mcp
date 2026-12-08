@@ -91,7 +91,7 @@ Fully quit and reopen your AI app, then try one of these prompts:
 ## What's Included (13 Tools)
 
 - **Auditing & Oversight**: Organisation divisions, change-audit logs (recent 14-day + historical), call flow dependency checks, DIDs, inbound routes, phones, prompts, and data tables.
-- **Live & Historical Reporting**: Real-time queue wallboard counts, live agent presence/status, historical queue SLA/abandon/handle-time summaries, and conversation search.
+- **Live & Historical Reporting**: Real-time queue wallboard counts, live agent presence/status, historical queue SLA/abandon/handle-time summaries, wrap-up code usage rankings (with mapped names, percentages & average ACW), and conversation search.
 - **Safe Administration**: User onboarding & updates (division-scoped role add/remove, skills, queues, WebRTC phones with accent normalisation, default stations), queue members & wrap-up codes, schedules, emergency outage groups, and data table row updates.
 - **Built-In Safety**: Read-only by default, `dryRun: true` previews before any live change, and no blind call-flow overwrites.
 
