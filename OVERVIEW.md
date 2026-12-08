@@ -53,4 +53,4 @@ Because it follows the open MCP standard, there is **no lock-in** to a single AI
 
 The full connector codebase is open-source ([MIT Licence](./LICENSE)) so your security team can audit every line before granting OAuth access.
 
-If you want a turnkey rollout — either **deployed directly inside your own Cloudflare account** (zero ongoing third-party data processing) or as a **dedicated managed SSO endpoint** — contact **[TeesGrowth](https://teesgrowth.co.uk/services/genesys-cloud-mcp)** at **hello@teesgrowth.co.uk** for pricing, a 5-minute live demo, and our UK GDPR & InfoSec architecture brief.
+If you want a turnkey rollout — either **deployed directly inside your own Cloudflare account** (zero ongoing data processing by TeesGrowth — runs strictly inside your own Cloudflare, Genesys, and AI accounts) or as a **dedicated managed SSO endpoint** — contact **[TeesGrowth](https://teesgrowth.co.uk/services/genesys-cloud-mcp)** at **hello@teesgrowth.co.uk** for pricing, a 5-minute live demo, and our UK GDPR & InfoSec architecture brief.
