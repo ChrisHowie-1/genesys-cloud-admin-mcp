@@ -46,3 +46,11 @@ Because it follows the open MCP standard, there is **no lock-in** to a single AI
 1. **Create a Scoped Login in Genesys Cloud**: IT creates a dedicated integration login with only the permissions that team needs (for example, read-only for analysts, or user-admin for service desk).
 2. **Connect the AI App**: Point the chosen AI tool at the Genesys Cloud connector and supply that login (kept in your standard secret manager, never stored in prompts).
 3. **Start in Read-Only / Preview Mode**: Teams can immediately ask questions, run audits, and preview proposed changes before deciding whether to switch on live updates.
+
+---
+
+## Managed Deployment, InfoSec Pack & Support
+
+The full connector codebase is open-source ([MIT Licence](./LICENSE)) so your security team can audit every line before granting OAuth access.
+
+If you want a turnkey rollout — either **deployed directly inside your own Cloudflare account** (zero ongoing third-party data processing) or as a **dedicated managed SSO endpoint** — contact **[TeesGrowth](https://teesgrowth.co.uk)** at **hello@teesgrowth.co.uk** for a 5-minute live demo and our UK GDPR & InfoSec architecture brief.
