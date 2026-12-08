@@ -1,12 +1,23 @@
 # Genesys Cloud Admin MCP Server
 
-Connect **ChatGPT (Web & Desktop), OpenAI Codex, Claude (Desktop, Code & Web), Cursor, VS Code, or Google Antigravity** to your **Genesys Cloud** contact centre in about 3 minutes — with built-in OAuth 2.1, read-only safety, and preview mode.
+Connect **ChatGPT (Web & Desktop), Claude (Web & Desktop), Cursor, VS Code, OpenAI Codex, or Google Antigravity** to **Genesys Cloud** — either as a **zero-install shared Cloudflare Workers URL (Recommended for teams & ChatGPT)** or locally on your own computer.
 
 > Want a plain-English summary to share with non-technical managers or colleagues? See [OVERVIEW.md](./OVERVIEW.md).
 
 ---
 
-## Before You Start
+## Option A (Recommended for Teams & ChatGPT): 1-URL Cloudflare Workers Deploy
+
+Deploy **once** to Cloudflare Workers (Free plan: 100,000 requests/day) using Cloudflare's official OAuth 2.1 provider and **Genesys Cloud SSO**:
+- Colleagues install **nothing** (no Node.js, no GitHub, no tunnels, no Railway, no shared secrets).
+- Anyone on **ChatGPT, Claude, Cursor, VS Code, or Codex** just pastes one `https://<your-worker>.workers.dev/mcp` URL and signs in with their own Genesys Cloud login.
+- Genesys Cloud enforces each person's own permissions automatically.
+
+See the 3-minute deploy guide in **[cloudflare/README.md](./cloudflare/README.md)**.
+
+---
+
+## Option B: Local Desktop Setup (Claude Desktop, Cursor, VS Code, Codex, Antigravity)
 
 You need two free things on your computer (Mac, Windows, or Linux):
 1. **Node.js (v18 or newer)** — download the green **LTS** installer from [nodejs.org](https://nodejs.org) if you don't have it.

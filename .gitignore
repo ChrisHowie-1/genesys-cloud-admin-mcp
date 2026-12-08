@@ -4,3 +4,7 @@ node_modules/
 !.env.example
 .DS_Store
 *.log
+cloudflare/.wrangler/
+cloudflare/.dev.vars
+cloudflare/worker-configuration.d.ts
+

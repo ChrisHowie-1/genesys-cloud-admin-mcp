@@ -10,6 +10,7 @@ import { buildServerEntry, buildServerName, getAppTargets, mergeCodexTomlFile, m
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const BIN_PATH = path.resolve(__dirname, "../bin/genesys-cloud-admin-mcp.js");
+const CORE_PATH = path.resolve(__dirname, "../lib/genesys-core.js");
 const SETUP_PATH = path.resolve(__dirname, "../scripts/setup.js");
 
 function runRpcSession(requests, extraEnv = {}) {
@@ -60,7 +61,7 @@ function runRpcSession(requests, extraEnv = {}) {
 }
 
 test("server contains no hardcoded tenant UUIDs", () => {
-  const src = fs.readFileSync(BIN_PATH, "utf8");
+  const src = fs.readFileSync(BIN_PATH, "utf8") + "\n" + fs.readFileSync(CORE_PATH, "utf8");
   const uuidMatch = src.match(/[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}/gi);
   assert.equal(uuidMatch, null, `Found unexpected hardcoded UUIDs: ${uuidMatch}`);
 });
@@ -81,7 +82,7 @@ test("MCP handshake, tool catalog, dry-run previews, guardrail interlock, and UU
 
   const init = responses.get(1).result;
   assert.equal(init.serverInfo.name, "genesys-cloud-admin");
-  assert.equal(init.serverInfo.version, "2.4.2");
+  assert.equal(init.serverInfo.version, "3.0.0");
 
   const tools = responses.get(2).result.tools;
   const toolNames = tools.map((t) => t.name);
@@ -97,7 +98,7 @@ test("MCP handshake, tool catalog, dry-run previews, guardrail interlock, and UU
   }
 
   // Every declared action enum in every tool schema must have a matching case handler
-  const src = fs.readFileSync(BIN_PATH, "utf8");
+  const src = fs.readFileSync(CORE_PATH, "utf8");
   for (const tool of tools) {
     const actions = tool.inputSchema?.properties?.action?.enum || [];
     for (const act of actions) {
@@ -272,7 +273,7 @@ test("Streamable HTTP mode fails closed without token, blocks unauthorized reque
     assert.equal(health.status, 200);
     const healthJson = await health.json();
     assert.equal(healthJson.status, "ok");
-    assert.equal(healthJson.version, "2.4.2");
+    assert.equal(healthJson.version, "3.0.0");
     assert.equal(healthJson.oauth, true);
 
     // CORS preflight on /mcp

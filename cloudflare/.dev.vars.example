@@ -1,0 +1,11 @@
+# Local development secrets for `wrangler dev` (NEVER commit real secrets to git).
+# In production, set these using `npx wrangler secret put <NAME>`.
+GENESYSCLOUD_OAUTH_CLIENT_ID=your-genesys-authorization-code-client-id
+GENESYSCLOUD_OAUTH_CLIENT_SECRET=your-genesys-authorization-code-client-secret
+
+# Optional: comma-separated Genesys Cloud Organization UUIDs allowed to sign in.
+# Leave blank to allow any authorized organization in GENESYSCLOUD_REGION.
+# GENESYSCLOUD_ALLOWED_ORG_IDS=
+
+# Optional: canonical public MCP URL override (auto-detected from request origin if blank)
+# MCP_RESOURCE_URL=https://genesys-cloud-admin-mcp.<your-subdomain>.workers.dev/mcp
